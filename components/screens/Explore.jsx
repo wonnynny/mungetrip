@@ -1,0 +1,243 @@
+'use client';
+import { useEffect, useMemo, useState } from 'react';
+import { cityById, cityCenter, countryOf, directionsUrl, KINDS, placesOf } from '@/lib/data/catalog';
+import { rankPlaces } from '@/lib/plan';
+import { closeSheet, currentTrip, edit, getUi, openSheet, placeMap, toast, tripDays, useStore } from '../store';
+import { fx, Icon, PlacePhoto, Stars, TabBar } from '../ui';
+
+const QUERY = {
+  추천: (c) => `top things to see in ${c}`, 맛집: (c) => `best local food restaurants in ${c}`, 카페: (c) => `cafes in ${c}`,
+  관광: (c) => `tourist attractions in ${c}`, 야경: (c) => `night view spots in ${c}`, 쇼핑: (c) => `shopping streets and malls in ${c}`, 체험: (c) => `things to do activities in ${c}`,
+};
+const cache = new Map();
+export const seen = new Map();
+
+async function googleSearch(q, trip, max = 12) {
+  const key = `${trip.cityId}|${q}|${max}`;
+  if (cache.has(key)) return cache.get(key);
+  const c = cityCenter(trip.cityId);
+  const p = fetch(`/api/places/search?q=${encodeURIComponent(q)}&city=${trip.cityId}&lat=${c.lat}&lng=${c.lng}&max=${max}`)
+    .then((r) => r.json()).then((j) => { (j.places || []).forEach((x) => seen.set(x.id, x)); return j.places || []; })
+    .catch(() => []);
+  cache.set(key, p);
+  return p;
+}
+
+export function whereIs(trip, id) {
+  const d = (trip.days || []).findIndex((list) => (list || []).includes(id));
+  return d;
+}
+
+export function addPlace(place, dayIdx) {
+  const trip = currentTrip();
+  const days = tripDays(trip);
+  let d = dayIdx;
+  if (d === undefined || d === null) {
+    let best = 0;
+    for (let i = 0; i < days; i++) if ((trip.days[i] || []).length < (trip.days[best] || []).length) best = i;
+    d = best;
+  }
+  fx('add');
+  edit(`Day ${d + 1}에 ${place.name}을(를) 담았어요`, (t) => {
+    if (place.source !== 'local') t.extra = { ...(t.extra || {}), [place.id]: place };
+    const list = [...(t.days[d] || [])];
+    const by = placeMap(t);
+    const eve = list.findIndex((id) => by[id]?.slot === 'evening');
+    if (place.slot !== 'evening' && eve >= 0) list.splice(eve, 0, place.id); else list.push(place.id);
+    t.days[d] = list;
+    if (t.shared) t.addedBy = { ...(t.addedBy || {}), [place.id]: getUi().config?.user?.name || '나' };
+  });
+  toast(`Day ${d + 1}에 담았어요`);
+}
+export function removePlace(place) {
+  fx('tap');
+  edit(`${place.name}을(를) 일정에서 뺐어요`, (t) => { t.days = t.days.map((l) => (l || []).filter((x) => x !== place.id)); });
+}
+
+export default function Explore() {
+  const { state, ui } = useStore();
+  const trip = currentTrip(state);
+  const city = cityById(trip.cityId);
+  const [cat, setCat] = useState('추천');
+  const [q, setQ] = useState('');
+  const [asked, setAsked] = useState('');
+  const [g, setG] = useState({ key: '', list: [], busy: false });
+  const placesOn = !!ui.config?.places;
+  const local = useMemo(() => {
+    const all = rankPlaces(placesOf(trip.cityId), trip);
+    if (asked) return all.filter((p) => p.name.includes(asked) || p.en.toLowerCase().includes(asked.toLowerCase()) || p.desc.includes(asked) || p.area.includes(asked));
+    if (cat === '추천') return all.slice(0, 12);
+    return all.filter((p) => p.kind === cat);
+  }, [trip, cat, asked]);
+
+  useEffect(() => {
+    if (!placesOn) return;
+    const query = asked ? `${asked} ${city.nameEn}` : QUERY[cat](city.nameEn);
+    const key = `${trip.cityId}|${query}`;
+    let dead = false;
+    setG((s) => ({ ...s, key, busy: true }));
+    googleSearch(query, trip).then((list) => { if (!dead) setG({ key, list, busy: false }); });
+    return () => { dead = true; };
+  }, [placesOn, cat, asked, trip.cityId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const names = new Set(g.list.map((p) => p.name.replace(/\s/g, '')));
+  const localShown = local.filter((p) => !names.has(p.name.replace(/\s/g, '')));
+  const china = countryOf(trip.cityId).code === 'CN';
+  return (
+    <div className="screen">
+      <header className="pad stack gap12" style={{ padding: 'calc(var(--safe-t) + 12px) 20px 0' }}>
+        <div className="flex between" style={{ alignItems: 'baseline' }}>
+          <h1 className="title">{city.name} 둘러보기</h1>
+          <span className="tiny muted">{placesOn ? 'Google 지도 정보' : '뭉이 추천'}</span>
+        </div>
+        <form className="field" onSubmit={(e) => { e.preventDefault(); fx('tap'); setAsked(q.trim()); }}>
+          <Icon name="search" size={18} color="var(--sub)" />
+          <label className="sr" htmlFor="exq">장소 검색</label>
+          <input id="exq" type="search" placeholder="가고 싶은 곳 검색" value={q} enterKeyHint="search" onChange={(e) => { setQ(e.target.value); if (!e.target.value) setAsked(''); }} />
+        </form>
+      </header>
+      <div role="tablist" aria-label="장소 종류" className="hscroll" style={{ padding: '14px 20px 10px', flex: 'none' }}>
+        {['추천', ...KINDS].map((k) => <button key={k} role="tab" className="chip" aria-selected={!asked && cat === k} onClick={() => { fx('tap'); setAsked(''); setQ(''); setCat(k); }}>{k}</button>)}
+      </div>
+      <div className="scroll pad stack gap20" style={{ paddingTop: 4, paddingBottom: 20 }}>
+        {asked && <span className="small muted">‘{asked}’ 검색 결과</span>}
+        {placesOn && g.busy && <span className="small muted">구글 지도에서 새 장소를 불러오는 중…</span>}
+        {g.list.map((p) => <Card key={p.id} p={p} trip={trip} />)}
+        {placesOn && !g.busy && !g.list.length && <span className="small muted">{china ? '중국 도시는 구글 지도 정보가 적어요. 뭉이 추천 장소를 함께 보여 드릴게요.' : '구글 지도에서 찾은 곳이 없어요.'}</span>}
+        {localShown.length > 0 && (placesOn ? <h2 className="sec-title" style={{ margin: '4px 0 -8px' }}>뭉이 추천 장소</h2> : null)}
+        {localShown.map((p) => <Card key={p.id} p={p} trip={trip} />)}
+        {!placesOn && <p className="tiny muted" style={{ margin: 0, lineHeight: 1.6 }}>구글 장소 키를 넣으면 실제 사진, 평점, 방문자 후기가 함께 나오고 장소가 자동으로 새로 고쳐져요.</p>}
+      </div>
+      <TabBar />
+    </div>
+  );
+}
+
+function Card({ p, trip }) {
+  const d = whereIs(trip, p.id);
+  return (
+    <article className="stack gap10">
+      <button className="row-btn" aria-label={`${p.name} 사진과 후기 보기`} onClick={() => { fx('tap'); seen.set(p.id, p); openSheet({ type: 'place', id: p.id }); }}>
+        <PlacePhoto place={p} height={168} />
+      </button>
+      <div className="flex gap12" style={{ alignItems: 'flex-start' }}>
+        <div className="grow stack" style={{ gap: 3 }}>
+          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>{p.name}</h2>
+          <span className="small muted">{p.kind}{p.area ? ` · ${p.area}` : ''}{p.rating ? ' · ' : ''}{p.rating && <span style={{ color: 'var(--ink)' }}><Stars rating={p.rating} count={p.ratingCount} /></span>}</span>
+          {p.desc && <span className="small muted ellipsis">{p.desc}</span>}
+        </div>
+        {d >= 0
+          ? <button className="btn xs btn-sky" aria-pressed="true" onClick={() => removePlace(p)}>Day {d + 1} 담음</button>
+          : <button className="btn xs btn-point" onClick={() => addPlace(p)}>+ 담기</button>}
+      </div>
+    </article>
+  );
+}
+
+const detailCache = new Map();
+async function loadDetails(place, city) {
+  let gid = place.googleId;
+  if (!gid) {
+    const list = await googleSearch(`${place.en}, ${city.nameEn}`, { cityId: place.cityId }, 1);
+    gid = list[0]?.googleId;
+    if (!gid) return null;
+  }
+  if (detailCache.has(gid)) return detailCache.get(gid);
+  const p = fetch(`/api/places/${gid}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  detailCache.set(gid, p);
+  return p;
+}
+
+export function PlaceSheet() {
+  const { state, ui } = useStore();
+  const trip = currentTrip(state);
+  const id = ui.sheet?.id;
+  const place = placeMap(trip)[id] || seen.get(id);
+  const city = cityById(trip.cityId);
+  const country = countryOf(trip.cityId);
+  const [info, setInfo] = useState(undefined);
+  const [idx, setIdx] = useState(0);
+  const placesOn = !!ui.config?.places;
+  useEffect(() => {
+    setInfo(undefined); setIdx(0);
+    if (!place || !placesOn || place.source === 'my') { setInfo(null); return; }
+    let dead = false;
+    loadDetails(place, city).then((j) => { if (!dead) setInfo(j); });
+    return () => { dead = true; };
+  }, [id, placesOn]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!place) return null;
+  const d = whereIs(trip, place.id);
+  const days = tripDays(trip);
+  const photos = info?.photos?.length ? info.photos : null;
+  const today = info?.hours?.length ? info.hours[(new Date().getDay() + 6) % 7] : null;
+  const go = (n) => { const el = document.getElementById('pslider'); if (!el || !photos) return; const i = (idx + n + photos.length) % photos.length; el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' }); setIdx(i); };
+  return (
+    <div className="full" role="dialog" aria-label={`${place.name} 상세`} style={{ zIndex: 45 }}>
+      <div className="scroll">
+        <div style={{ position: 'relative', height: 300, background: '#E3EEF6' }}>
+          {photos ? (
+            <div id="pslider" className="slider" onScroll={(e) => setIdx(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}>
+              {photos.map((ph) => (
+                <figure key={ph.name} style={{ margin: 0, position: 'relative' }}>
+                  <img src={`/api/photo?name=${encodeURIComponent(ph.name)}&w=1000`} alt={`${place.name} 사진`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} loading="lazy" />
+                  {ph.by && <figcaption style={{ position: 'absolute', right: 12, bottom: 10, fontSize: 10, color: '#FFFFFF', textShadow: '0 1px 3px rgba(0,0,0,0.6)' }}>사진 {ph.by}</figcaption>}
+                </figure>
+              ))}
+            </div>
+          ) : <PlacePhoto place={{ ...place, photo: info === undefined ? null : place.photo }} height={300} radius={0} />}
+          <button className="icon-btn" aria-label="닫기" onClick={() => { fx('tap'); closeSheet(); }} style={{ position: 'absolute', left: 16, top: 'calc(var(--safe-t) + 16px)', background: '#FFFFFF', boxShadow: '0 2px 8px rgba(67,48,46,0.16)', width: 40, height: 40 }}><Icon name="close" size={18} /></button>
+          {photos && photos.length > 1 && (
+            <>
+              <button className="icon-btn" aria-label="이전 사진" onClick={() => go(-1)} style={{ position: 'absolute', left: 12, top: 130, width: 40, height: 40, background: 'rgba(255,255,255,0.92)' }}><Icon name="back" size={18} /></button>
+              <button className="icon-btn" aria-label="다음 사진" onClick={() => go(1)} style={{ position: 'absolute', right: 12, top: 130, width: 40, height: 40, background: 'rgba(255,255,255,0.92)' }}><Icon name="next" size={18} /></button>
+              <span style={{ position: 'absolute', left: 0, right: 0, bottom: 14, display: 'flex', justifyContent: 'center', gap: 6 }}>{photos.map((_, k) => <span key={k} style={{ width: k === idx ? 18 : 6, height: 6, borderRadius: 3, background: k === idx ? '#FFFFFF' : 'rgba(255,255,255,0.6)', boxShadow: '0 0 0 1px rgba(67,48,46,0.15)' }} />)}</span>
+            </>
+          )}
+        </div>
+        <div className="pad stack gap4" style={{ paddingTop: 20, paddingBottom: 8 }}>
+          <span className="small muted">{place.kind}{place.area ? ` · ${place.area}` : ''}</span>
+          <h1 className="title" style={{ fontSize: 24 }}>{place.name}</h1>
+          {(info?.place?.rating || place.rating) && <span className="small muted" style={{ fontSize: 14 }}><span style={{ color: 'var(--ink)' }}><Stars rating={info?.place?.rating || place.rating} count={info?.place?.ratingCount || place.ratingCount} /></span> · Google</span>}
+          {place.desc && <p className="small" style={{ margin: '6px 0 0', color: 'var(--sub2)', lineHeight: 1.6, fontSize: 14 }}>{place.desc}</p>}
+        </div>
+        <div className="pad stack" style={{ paddingTop: 6 }}>
+          {today && <div className="flex gap12" style={{ padding: '10px 0', borderBottom: '1px solid var(--line)', fontSize: 14 }}><span className="muted" style={{ width: 72, flex: 'none' }}>영업시간</span><span>{today.replace(/^[^:]+:\s*/, '')}{info.openNow === true ? ' · 지금 영업 중' : info.openNow === false ? ' · 지금은 닫힘' : ''}</span></div>}
+          <div className="flex gap12" style={{ padding: '10px 0', borderBottom: '1px solid var(--line)', fontSize: 14 }}><span className="muted" style={{ width: 72, flex: 'none' }}>머무는 시간</span><span>약 {Math.round(place.mins / 6) / 10}시간</span></div>
+          {(info?.address || place.pay) && <div className="flex gap12" style={{ padding: '10px 0', borderBottom: '1px solid var(--line)', fontSize: 14 }}><span className="muted" style={{ width: 72, flex: 'none' }}>{info?.address ? '주소' : '결제'}</span><span>{info?.address || place.pay}</span></div>}
+        </div>
+        <section className="pad stack gap12" style={{ paddingTop: 18, paddingBottom: 24 }}>
+          <div className="flex between" style={{ alignItems: 'baseline' }}><h2 className="h2">방문자 후기</h2>{info?.reviews?.length > 0 && <span className="tiny muted">Google 제공</span>}</div>
+          {info === undefined && placesOn && <span className="small muted">후기를 불러오는 중…</span>}
+          {info?.reviews?.map((r, i) => (
+            <article key={i} className="stack gap8" style={{ paddingBottom: 14, borderBottom: '1px solid var(--line)' }}>
+              <div className="flex gap10">
+                {r.authorPhoto ? <img src={r.authorPhoto} alt="" width="32" height="32" style={{ borderRadius: 16 }} referrerPolicy="no-referrer" /> : <span aria-hidden="true" style={{ width: 32, height: 32, borderRadius: 16, background: 'var(--softbg)' }} />}
+                <span className="grow stack" style={{ gap: 0 }}>
+                  {r.authorUrl ? <a href={r.authorUrl} target="_blank" rel="noreferrer" style={{ fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>{r.author}</a> : <span style={{ fontSize: 13, fontWeight: 600 }}>{r.author}</span>}
+                  <span className="tiny muted">{r.rating ? `★ ${r.rating} · ` : ''}{r.when}{r.translated ? ' · 번역됨' : ''}</span>
+                </span>
+              </div>
+              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, color: '#5A4643', whiteSpace: 'pre-line', display: '-webkit-box', WebkitLineClamp: 6, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{r.text}</p>
+            </article>
+          ))}
+          {(info === null || (info && !info.reviews?.length)) && <span className="small muted">{placesOn ? '아직 이 장소의 후기를 찾지 못했어요.' : '구글 장소 키를 넣으면 실제 방문자 후기가 여기에 나와요.'}</span>}
+          {info?.mapsUrl && <a href={info.mapsUrl} target="_blank" rel="noreferrer" style={{ fontSize: 14, fontWeight: 600 }}>Google 지도에서 후기 더 보기</a>}
+        </section>
+      </div>
+      <div className="flex gap10" style={{ padding: '12px 20px calc(20px + var(--safe-b))', borderTop: '1px solid var(--line)' }}>
+        <a className="icon-btn line" style={{ width: 56, height: 56, borderRadius: 28 }} aria-label={country.mapApp === 'amap' ? '고덕지도로 길찾기' : '구글 지도로 길찾기'} href={directionsUrl(place, country)} target="_blank" rel="noreferrer"><Icon name="pin" size={22} /></a>
+        {d >= 0 ? (
+          <button className="btn btn-sky grow" onClick={() => removePlace(place)}>Day {d + 1}에 담았어요 · 빼기</button>
+        ) : (
+          <span className="grow flex gap8">
+            <select aria-label="담을 날" id="addday" defaultValue="auto" style={{ height: 56, borderRadius: 28, border: '1.5px solid var(--line2)', background: '#FFFFFF', padding: '0 12px', fontSize: 14 }}>
+              <option value="auto">비어 있는 날</option>
+              {Array.from({ length: days }, (_, i) => <option key={i} value={i}>Day {i + 1}</option>)}
+            </select>
+            <button className="btn btn-point grow" onClick={() => { const v = document.getElementById('addday').value; addPlace(place, v === 'auto' ? undefined : Number(v)); }}>담기</button>
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
