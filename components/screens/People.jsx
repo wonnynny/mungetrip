@@ -283,7 +283,7 @@ export function Settings() {
           <span className="small muted">구글 로그인 {cfg.auth ? '켜짐' : '꺼짐'} · 구글 지도 {cfg.mapsKey ? '켜짐' : '꺼짐'} · 장소 사진·후기 {cfg.places ? '켜짐' : '꺼짐'} · 저장소 {cfg.db ? 'Supabase' : '이 기기'}</span>
         </section>
         <div className="stack gap4">
-          {cfg.user && <button className="btn sm btn-line" onClick={() => signOut({ callbackUrl: '/' })}><Icon name="out" size={18} />로그아웃</button>}
+          {cfg.user && <button className="btn sm btn-line" onClick={() => { try { sessionStorage.removeItem('mt-guest'); } catch { /* */ } signOut({ callbackUrl: '/' }); }}><Icon name="out" size={18} />로그아웃</button>}
           <button className="btn sm" style={{ background: 'transparent', color: 'var(--danger)', fontWeight: 600, fontSize: 13 }} onClick={() => { if (window.confirm('이 기기에 저장된 여행을 모두 지울까요?')) deleteLocalData(); }}>이 기기의 여행 기록 지우기</button>
         </div>
       </div>

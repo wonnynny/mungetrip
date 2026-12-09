@@ -67,7 +67,11 @@ export async function boot() {
     } catch { /* 서버 실패 → 이 기기 데이터 사용 */ }
   }
   const has = !!(state.currentId && state.trips[state.currentId]);
-  ui = { ...ui, loaded: true, route: has ? null : 'login', tab: 'home' };
+  // 로그인 기능이 켜져 있는데 로그인 전이면 시작 화면부터 (이번 창에서 '둘러보기'를 고른 경우는 제외)
+  let guest = false;
+  try { guest = sessionStorage.getItem('mt-guest') === '1'; } catch { /* */ }
+  const skipStart = has && (config.user || !config.auth || guest);
+  ui = { ...ui, loaded: true, route: skipStart ? null : 'login', tab: 'home' };
   refresh();
 }
 

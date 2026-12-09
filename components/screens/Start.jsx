@@ -12,7 +12,7 @@ export function Login() {
   const { ui } = useStore();
   const cfg = ui.config || {};
   const hasTrip = Object.keys(getState().trips).length > 0;
-  const skip = () => { fx('tap'); resetTo(hasTrip ? null : 'newtrip', 'home'); };
+  const skip = () => { fx('tap'); try { sessionStorage.setItem('mt-guest', '1'); } catch { /* */ } resetTo(hasTrip ? null : 'newtrip', 'home'); };
   return (
     <div className="screen" style={{ background: 'linear-gradient(180deg, #BCDDF2 0%, #DDEEF8 55%, #F6FAFD 100%)' }}>
       <div aria-hidden="true" style={{ position: 'absolute', left: -60, top: 120, width: 190, height: 70, borderRadius: 40, background: '#FFFFFF', opacity: 0.75, filter: 'blur(2px)' }} />
