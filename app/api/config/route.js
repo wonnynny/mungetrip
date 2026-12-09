@@ -2,6 +2,7 @@
 import { authEnabled, currentUser } from '@/auth';
 import { dbEnabled } from '@/lib/server/db';
 import { placesEnabled } from '@/lib/server/google';
+import { env } from '@/lib/server/env';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,6 +13,6 @@ export async function GET() {
     user,
     db: dbEnabled(),
     places: placesEnabled(),
-    mapsKey: process.env.GOOGLE_MAPS_BROWSER_KEY || null,
+    mapsKey: env('GOOGLE_MAPS_BROWSER_KEY') || null,
   });
 }
