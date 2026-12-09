@@ -37,6 +37,7 @@ export function Login() {
         )}
         {cfg.auth && !cfg.user && <button className="btn sm" style={{ background: 'transparent', color: 'var(--sub2)', fontWeight: 600 }} onClick={skip}>로그인 없이 둘러볼게요</button>}
         {!cfg.auth && <span className="tiny muted">구글 로그인은 설정을 마치면 켜져요. 지금은 이 기기에만 저장돼요.</span>}
+        <span className="tiny muted" style={{ marginTop: 4 }}><a href="/privacy" style={{ color: 'inherit' }}>개인정보처리방침</a> · <a href="/terms" style={{ color: 'inherit' }}>서비스 약관</a></span>
       </div>
     </div>
   );
