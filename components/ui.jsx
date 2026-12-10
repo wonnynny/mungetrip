@@ -85,16 +85,18 @@ export function TabBar() {
 
 export function Sheet({ label, children, tall = false, onClose = closeSheet }) {
   const ref = useRef(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
-    const f = (e) => { if (e.key === 'Escape') onClose(); };
+    const f = (e) => { if (e.key === 'Escape') closeRef.current(); };
     window.addEventListener('keydown', f);
-    ref.current?.querySelector('button, input, a')?.focus?.();
+    ref.current?.focus?.({ preventScroll: true });
     return () => window.removeEventListener('keydown', f);
-  }, [onClose]);
+  }, []);
   return (
     <div className="sheet-wrap">
       <button className="sheet-bg" aria-label="닫기" onClick={onClose} />
-      <section ref={ref} role="dialog" aria-label={label} className={`sheet${tall ? ' tall' : ''}`}>
+      <section ref={ref} tabIndex={-1} role="dialog" aria-label={label} className={`sheet${tall ? ' tall' : ''}`} style={{ outline: 'none' }}>
         <span className="grab" aria-hidden="true" />
         {children}
       </section>

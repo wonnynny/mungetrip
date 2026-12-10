@@ -1,9 +1,9 @@
 'use client';
 import { useMemo, useRef, useState } from 'react';
 import { AVOIDS, cityById, cityCenter, countryOf, LIKES, MOVES, PACE_NOTE, PACES, spotsOf } from '@/lib/data/catalog';
-import { dayRows, fmtTime, orderRoute, toMin } from '@/lib/plan';
+import { dayRows, fmtTime, LEG_MODES, orderRoute, toMin } from '@/lib/plan';
 import { km } from '@/lib/data/catalog';
-import { back, closeSheet, currentTrip, dayDate, edit, go, md, moveStopToDay, openSheet, placeMap, regenerate, removeStop, reorderStop, setFixedTime, setMemo, setStay, setTab, toast, tripDays, uid, useStore, WEEK } from '../store';
+import { back, closeSheet, currentTrip, dayDate, edit, go, md, moveStopToDay, openSheet, placeMap, regenerate, removeStop, reorderStop, setFixedTime, setLeg, setMemo, setStay, setTab, toast, tripDays, uid, useStore, WEEK } from '../store';
 import TripMap, { DAY_COLORS } from '../TripMap';
 import { Avatar, fx, Header, Icon, PlacePhoto, Sheet, SheetHead, TabBar } from '../ui';
 
@@ -76,6 +76,51 @@ export function TimeInput({ value, fixed, onCommit, label, className = 'time-in'
   );
 }
 
+function MoveLine({ r, d }) {
+  return (
+    <button className="flex gap8 tiny" aria-label={`${r.from || '앞 장소'}에서 ${r.name}까지 이동 수단 바꾸기 · 지금 ${r.move}`} onClick={() => { fx('tap'); openSheet({ type: 'leg', key: r.key, d }); }}
+      style={{ alignSelf: 'flex-start', minHeight: 26, padding: '0 6px 0 37px', border: 'none', background: 'transparent', color: r.legCustom ? '#4F7A9E' : 'var(--sub)', fontWeight: r.legCustom ? 600 : 400, cursor: 'pointer', alignItems: 'center' }}>
+      <span style={{ width: 2, height: 16, background: 'var(--line2)' }} />{r.move}<Icon name="down" size={11} />
+    </button>
+  );
+}
+
+/** 구간 이동 수단: 도보·택시·지하철·직행 열차·버스, 걸리는 시간도 직접 */
+export function LegSheet() {
+  const { state, ui } = useStore();
+  const trip = currentTrip(state);
+  const key = ui.sheet?.key, d = ui.sheet?.d ?? 0;
+  const byId = placeMap(trip);
+  const row = dayRows(trip, d, byId).find((x) => x.key === key);
+  const cur = trip.legs?.[key] || null;
+  const [mode, setMode] = useState(cur?.mode || null);
+  const [mins, setMins] = useState(cur?.mins != null ? String(cur.mins) : '');
+  if (!row) return null;
+  const save = () => {
+    fx('done');
+    if (!mode) setLeg(key, null);
+    else { const m = Number(mins); setLeg(key, { mode, ...(m > 0 ? { mins: Math.round(m) } : {}) }); }
+    closeSheet();
+    toast(mode ? `${mode}로 바꿨어요. 뒤 시간도 다시 계산했어요` : '이동 수단을 자동으로 돌렸어요');
+  };
+  return (
+    <Sheet label="이동 수단">
+      <SheetHead title="이동 수단" sub={`${row.from || '앞 장소'} → ${row.name}`} />
+      <div className="chips">
+        <button className="chip" aria-pressed={!mode} onClick={() => { fx('tap'); setMode(null); setMins(''); }}>자동</button>
+        {LEG_MODES.map((m) => <button key={m} className="chip" aria-pressed={mode === m} onClick={() => { fx('tap'); setMode(m); }}>{m}</button>)}
+      </div>
+      {mode && (
+        <label className="stack gap8"><span className="lab">걸리는 시간 (분) · 비우면 거리로 어림해요</span>
+          <input className="text-in" type="number" inputMode="numeric" min="1" value={mins} onChange={(e) => setMins(e.target.value)} placeholder="예: 45" style={{ fontSize: 17, fontWeight: 700 }} />
+        </label>
+      )}
+      <span className="tiny muted">지금: {row.move}</span>
+      <button className="btn btn-point block" onClick={save}>정하기</button>
+    </Sheet>
+  );
+}
+
 function DayList({ trip, g, all, color }) {
   const box = useRef(null);
   const [drag, setDrag] = useState(null); // { from, to, rects }
@@ -116,7 +161,6 @@ function DayList({ trip, g, all, color }) {
       </button>
       <span className="stack" style={{ alignItems: 'flex-end', gap: 0, flex: 'none' }}>
         <TimeInput value={r.time} fixed={r.fixed} label={`${r.name} 방문 시간`} onCommit={(v) => { fx('tap'); setFixedTime(r.key, v); if (v != null) toast(`${r.name} ${fmtTime(v)}로 정했어요`); }} />
-        <span style={{ fontSize: 10, fontWeight: 600, color: '#4F7A9E', height: 13 }}>{r.fixed ? '직접' : ''}</span>
       </span>
     </div>
   );
@@ -127,7 +171,7 @@ function DayList({ trip, g, all, color }) {
         {g.rows.map((r) => {
           if (r.type !== 'stop') return (
             <div key={r.key} className="stack">
-              {r.move && <span className="flex gap8 tiny muted" style={{ padding: '0 0 0 39px' }}><span style={{ width: 2, height: 16, background: 'var(--line2)' }} />{r.move}</span>}
+              {r.move && <MoveLine r={r} d={g.d} />}
               {rowView(r)}
             </div>
           );
@@ -136,7 +180,7 @@ function DayList({ trip, g, all, color }) {
           const isDragged = drag && order[pos] === drag.from;
           return (
             <div key={sr.key} data-stop="" className={`stack${isDragged ? ' dragging' : ''}`}>
-              {sr.move && <span className="flex gap8 tiny muted" style={{ padding: '0 0 0 39px' }}><span style={{ width: 2, height: 16, background: 'var(--line2)' }} />{drag ? '' : sr.move}</span>}
+              {sr.move && (drag ? <span style={{ height: 26 }} /> : <MoveLine r={sr} d={g.d} />)}
               {rowView(sr, pos + 1)}
             </div>
           );
@@ -227,16 +271,14 @@ export function StopSheet() {
         </label>
       </div>
       <div className="flex between" style={{ marginTop: -4 }}>
-        <span className="tiny muted">{row?.fixed ? '직접 정한 시간이에요' : '앞 장소와 이동 시간으로 자동 계산했어요'}</span>
+        <span className="tiny muted">{row?.fixed ? '' : '앞 장소와 이동 시간으로 자동 계산했어요'}</span>
         {row?.fixed && <button className="link small" onClick={() => { fx('tap'); setFixedTime(id, null); }}>자동 시간으로</button>}
       </div>
       <div className="stack gap8">
-        <span className="lab">순서와 날짜</span>
+        <span className="lab">다른 날로 옮기기</span>
         <div className="chips">
-          <button className="chip" disabled={idx === 0} onClick={() => { fx('tap'); reorderStop(d, idx, idx - 1); }}><Icon name="up" size={15} />위로</button>
-          <button className="chip" disabled={idx === trip.days[d].length - 1} onClick={() => { fx('tap'); reorderStop(d, idx, idx + 1); }}><Icon name="down" size={15} />아래로</button>
           {Array.from({ length: days }, (_, k) => k).filter((k) => k !== d).map((k) => (
-            <button key={k} className="chip" style={{ background: 'var(--softbg)' }} onClick={() => { fx('add'); moveStopToDay(id, k); closeSheet(); toast(`${p.name}을(를) Day ${k + 1}로 옮겼어요`); }}>Day {k + 1}로</button>
+            <button key={k} className="chip" onClick={() => { fx('add'); moveStopToDay(id, k); closeSheet(); toast(`${p.name}을(를) Day ${k + 1}로 옮겼어요`); }}>Day {k + 1}</button>
           ))}
         </div>
       </div>

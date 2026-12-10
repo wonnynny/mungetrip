@@ -4,7 +4,7 @@ import { back, boot, currentTrip, getUi, joinShare, pullShared, resetTo, setTab,
 import { Mungi } from './ui';
 import { Login, NewTrip, CalendarSheet, TripEdit } from './screens/Start';
 import Home from './screens/Home';
-import Itinerary, { MapFull, Personalize, SpotSheet, StopSheet } from './screens/Itinerary';
+import Itinerary, { LegSheet, MapFull, Personalize, SpotSheet, StopSheet } from './screens/Itinerary';
 import { HotelSearch, TripSetup } from './screens/TripSetup';
 import Explore, { PlaceSheet } from './screens/Explore';
 import Pack, { Address, Esim, Guide, Phrases, RateSheet, SosSheet } from './screens/Pack';
@@ -12,7 +12,7 @@ import { ExpenseSheet, Ledger, Memory, Settings, Together } from './screens/Peop
 
 const TABS = { home: Home, itinerary: Itinerary, explore: Explore, pack: Pack, settings: Settings };
 const ROUTES = { map: MapFull, personalize: Personalize, together: Together, ledger: Ledger, memory: Memory, address: Address, phrases: Phrases, guide: Guide, esim: Esim, settings: Settings, tripedit: TripEdit, tripsetup: TripSetup, hotelsearch: HotelSearch };
-const SHEETS = { calendar: CalendarSheet, spot: SpotSheet, stop: StopSheet, place: PlaceSheet, rate: RateSheet, sos: SosSheet, expense: ExpenseSheet };
+const SHEETS = { calendar: CalendarSheet, spot: SpotSheet, stop: StopSheet, leg: LegSheet, place: PlaceSheet, rate: RateSheet, sos: SosSheet, expense: ExpenseSheet };
 
 export default function App() {
   const { state, ui } = useStore();

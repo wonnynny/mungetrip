@@ -5,7 +5,7 @@ import { DEFAULT_PREFS, placesOf, cityById } from '@/lib/data/catalog';
 import { buildItinerary } from '@/lib/plan';
 
 const KEY = 'mungetrip/v4';
-const SHARED_FIELDS = ['cityId', 'start', 'end', 'who', 'prefs', 'days', 'extra', 'spots', 'addedBy', 'expenses', 'people', 'activity', 'flights', 'anchorsOn', 'fixed', 'stay', 'memo'];
+const SHARED_FIELDS = ['cityId', 'start', 'end', 'who', 'prefs', 'days', 'extra', 'spots', 'addedBy', 'expenses', 'people', 'activity', 'flights', 'anchorsOn', 'fixed', 'stay', 'memo', 'legs'];
 
 const blank = () => ({ v: 4, trips: {}, currentId: null, settings: { sound: false, haptic: true, notify: true }, savedAt: 0 });
 
@@ -139,6 +139,9 @@ export function createTrip({ cityId, start, end, who, prefs = DEFAULT_PREFS, rec
 // ───────── 일정 직접 편집
 export function setFixedTime(key, minutes) {
   edit(null, (t) => { const f = { ...(t.fixed || {}) }; if (minutes == null) delete f[key]; else f[key] = minutes; t.fixed = f; });
+}
+export function setLeg(key, leg) {
+  edit(null, (t) => { const l = { ...(t.legs || {}) }; if (!leg) delete l[key]; else l[key] = leg; t.legs = l; });
 }
 export function setStay(id, minutes) { edit(null, (t) => { t.stay = { ...(t.stay || {}), [id]: minutes }; }); }
 export function setMemo(id, text) { edit(null, (t) => { const m = { ...(t.memo || {}) }; if (text) m[id] = text; else delete m[id]; t.memo = m; }); }
