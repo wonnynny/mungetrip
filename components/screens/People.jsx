@@ -91,7 +91,7 @@ export function Ledger() {
   const cred = bal.filter((p) => p.b > 0.5).map((p) => ({ ...p })), debt = bal.filter((p) => p.b < -0.5).map((p) => ({ ...p, b: -p.b }));
   const transfers = [];
   debt.forEach((d) => cred.forEach((c) => { const x = Math.min(d.b, c.b); if (x > 0.5) { transfers.push([d.name, c.name, x]); d.b -= x; c.b -= x; } }));
-  const rate = localKit(country.code)?.rate || 0;
+  const rate = trip.rate || localKit(country.code)?.rate || 0;
   return (
     <div className="full">
       <Header title="가계부 · 정산" />
@@ -99,7 +99,7 @@ export function Ledger() {
         <div className="stack" style={{ gap: 2 }}>
           <span className="small muted">{people.length}명이 함께 쓴 돈</span>
           <span style={{ fontSize: 32, fontWeight: 700, letterSpacing: '-0.02em' }}>{fmt(total)}</span>
-          <span className="small muted">1인당 {fmt(share)}{rate ? ` · 약 ${Math.round(total * rate).toLocaleString('ko-KR')}원 (예시 환율)` : ''}</span>
+          <span className="small muted">1인당 {fmt(share)}{rate ? ` · 약 ${Math.round(total * rate).toLocaleString('ko-KR')}원${trip.rate ? '' : ' (예시 환율)'}` : ''}</span>
         </div>
         <div className="seg" role="tablist" aria-label="가계부 화면">{['쓴 돈', '정산'].map((x) => <button key={x} role="tab" aria-selected={seg === x} onClick={() => { fx('tap'); setSeg(x); }}>{x}</button>)}</div>
       </div>

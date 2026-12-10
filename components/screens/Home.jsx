@@ -24,13 +24,7 @@ export default function Home() {
   return (
     <div className="screen">
       <div className="scroll">
-        <div style={{ background: 'linear-gradient(180deg, #CFE4F2 0%, #E6F1F9 100%)', padding: 'calc(var(--safe-t) + 16px) 20px 22px', borderRadius: '0 0 28px 28px' }}>
-          <div className="flex between" style={{ marginBottom: 6 }}>
-            <button className="btn xs" style={{ background: 'rgba(255,255,255,0.7)', color: 'var(--ink)' }} onClick={() => { fx('tap'); go('settings'); }}>
-              {ui.config?.user ? <Avatar name={ui.config.user.name} size={22} ring={false} color="#FFFFFF" /> : <Icon name="user" size={16} />}내 정보
-            </button>
-            <button className="btn xs" style={{ background: 'rgba(255,255,255,0.7)', color: 'var(--ink)' }} onClick={() => { fx('tap'); go('memory'); }}><Icon name="book" size={16} />여행 기록</button>
-          </div>
+        <div style={{ background: 'linear-gradient(180deg, #CFE4F2 0%, #E6F1F9 100%)', padding: 'calc(var(--safe-t) + 28px) 20px 22px', borderRadius: '0 0 28px 28px' }}>
           <div className="flex" style={{ alignItems: 'flex-end', gap: 8 }}>
             <div className="grow stack gap4" style={{ paddingBottom: 6 }}>
               <span style={{ fontSize: 14, fontWeight: 500 }}>{city.name} · {md(d0)} – {md(dl)} · {trip.who}랑</span>
@@ -63,6 +57,16 @@ export default function Home() {
             {members.length > 1 ? <span className="flex">{members.slice(0, 4).map((m, i) => <span key={m.id} style={{ marginLeft: i ? -8 : 0 }}><Avatar name={m.name} color={m.color} size={26} /></span>)}</span> : <Icon name="invite" size={18} />}
             {members.length > 1 ? `${members.length}명이 함께 쓰는 중` : '일행 초대하기'}
           </button>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <button className="card-line stack gap8" style={{ textAlign: 'left', padding: '16px', minHeight: 96 }} onClick={() => { fx('tap'); go('settings'); }}>
+              <span className="tile" style={{ background: '#CFE4F2' }}>{ui.config?.user ? <Avatar name={ui.config.user.name} size={24} ring={false} color="#FFFFFF" /> : <Icon name="user" size={20} />}</span>
+              <span className="stack" style={{ gap: 0 }}><b style={{ fontSize: 15 }}>내 정보</b><span className="tiny muted ellipsis">{ui.config?.user ? `${ui.config.user.name}님` : '로그인 · 내 여행 · 설정'}</span></span>
+            </button>
+            <button className="card-line stack gap8" style={{ textAlign: 'left', padding: '16px', minHeight: 96 }} onClick={() => { fx('tap'); go('memory'); }}>
+              <span className="tile" style={{ background: '#FBE3E5' }}><Icon name="book" size={20} /></span>
+              <span className="stack" style={{ gap: 0 }}><b style={{ fontSize: 15 }}>여행 기록</b><span className="tiny muted ellipsis">사진 · 하루 메모</span></span>
+            </button>
+          </div>
         </div>
       </div>
       <TabBar />

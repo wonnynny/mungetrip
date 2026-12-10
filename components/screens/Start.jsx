@@ -46,22 +46,23 @@ export function Login() {
 export function NewTrip() {
   const { ui } = useStore();
   const draft = ui.draft || {};
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const defStart = new Date(today); defStart.setDate(defStart.getDate() + 14);
-  const defEnd = new Date(defStart); defEnd.setDate(defEnd.getDate() + 2);
-  const [city, setCity] = useState(draft.cityId || 'qingdao');
-  const [who, setWho] = useState(draft.who || '친구');
+  const [city, setCity] = useState(draft.cityId || null);
+  const [who, setWho] = useState(draft.who || null);
   const [q, setQ] = useState('');
-  const start = draft.start || iso(defStart), end = draft.end || iso(defEnd);
+  const start = draft.start || null, end = draft.end || null;
   const cities = useMemo(() => CITY_LIST.filter((c) => !q || c.name.includes(q) || c.nameEn.toLowerCase().includes(q.toLowerCase()) || countryOf(c.id).name.includes(q)), [q]);
-  const s = parse(start), e = parse(end), nights = Math.round((e - s) / 86400000);
+  const s = start && parse(start), e = end && parse(end), nights = s && e ? Math.round((e - s) / 86400000) : 0;
   const hasTrip = Object.keys(getState().trips).length > 0;
-  const make = () => {
+  const cityName = CITY_LIST.find((c) => c.id === city)?.name;
+  const ready = city && start && end && who;
+  const missing = !city ? '여행지를 골라 주세요' : !start ? '날짜를 골라 주세요' : !who ? '누구랑 가는지 골라 주세요' : '';
+  const make = (recommend) => {
+    if (!ready) return;
     fx('done');
-    createTrip({ cityId: city, start, end, who });
+    createTrip({ cityId: city, start, end, who, recommend });
     setUi({ draft: null });
     resetTo(null, 'home');
-    toast(`${CITY_LIST.find((c) => c.id === city).name} 일정을 만들었어요`);
+    toast(recommend ? `뭉이가 ${cityName} 일정을 짜 뒀어요` : `${cityName} 여행을 만들었어요. 탐색에서 장소를 담아 보세요`);
   };
   const keep = (patch) => setUi({ draft: { cityId: city, who, start, end, ...patch } });
   return (
@@ -74,18 +75,20 @@ export function NewTrip() {
           <label className="field"><Icon name="search" size={18} color="var(--sub)" /><span className="sr">도시 검색</span><input type="search" placeholder="도시 이름으로 찾기" value={q} onChange={(ev) => setQ(ev.target.value)} /></label>
           <div className="chips">
             {cities.map((c) => (
-              <button key={c.id} className="chip" aria-pressed={city === c.id} onClick={() => { fx('tap'); setCity(c.id); keep({ cityId: c.id }); }}>{c.name}{c.id === 'qingdao' && <span className="tiny" style={{ marginLeft: 6, color: 'var(--bar)', fontWeight: 700 }}>NEW</span>}</button>
+              <button key={c.id} className="chip" aria-pressed={city === c.id} onClick={() => { fx('tap'); setCity(c.id); keep({ cityId: c.id }); }}>{c.name}{c.id === 'qingdao' && <span className="tiny" style={{ marginLeft: 6, color: 'var(--bar)', fontWeight: 700 }}>새로</span>}</button>
             ))}
             {!cities.length && <span className="small muted">아직 없는 도시예요. 지금은 11개 도시를 고를 수 있어요.</span>}
           </div>
-          <span className="small muted">{CITY_LIST.find((c) => c.id === city)?.blurb}</span>
+          {city && <span className="small muted">{CITY_LIST.find((c) => c.id === city)?.blurb}</span>}
         </section>
         <section className="stack gap10">
           <h2 className="sec-title" style={{ margin: 0, fontSize: 14 }}>날짜</h2>
           <button className="field" style={{ border: 'none', textAlign: 'left', borderRadius: 14 }} onClick={() => { fx('tap'); keep({}); openSheet({ type: 'calendar' }); }}>
             <Icon name="cal" size={18} color="var(--sub)" />
-            <span className="grow">{s.getMonth() + 1}월 {s.getDate()}일 ({WEEK[s.getDay()]}) – {e.getMonth() + 1}월 {e.getDate()}일 ({WEEK[e.getDay()]})</span>
-            <span className="small muted">{nights}박 {nights + 1}일</span>
+            {s && e ? <>
+              <span className="grow">{s.getMonth() + 1}월 {s.getDate()}일 ({WEEK[s.getDay()]}) – {e.getMonth() + 1}월 {e.getDate()}일 ({WEEK[e.getDay()]})</span>
+              <span className="small muted">{nights}박 {nights + 1}일</span>
+            </> : <span className="grow" style={{ color: 'var(--sub)' }}>떠나는 날과 돌아오는 날 고르기</span>}
           </button>
         </section>
         <section className="stack gap10">
@@ -96,8 +99,9 @@ export function NewTrip() {
         </section>
         <p className="small muted" style={{ margin: 0, lineHeight: 1.6 }}>취향(맛집 위주, 느긋하게 등)은 나중에 일정 화면에서 바꿀 수 있어요.</p>
       </div>
-      <div className="pad" style={{ padding: '12px 24px calc(28px + var(--safe-b))' }}>
-        <button className="btn btn-point block" onClick={make}>{CITY_LIST.find((c) => c.id === city)?.name} 일정 만들기</button>
+      <div className="pad stack gap8" style={{ padding: '12px 24px calc(24px + var(--safe-b))' }}>
+        <button className="btn btn-point block" disabled={!ready} onClick={() => make(true)}>{ready ? '뭉이가 추천 일정 짜 주기' : missing}</button>
+        <button className="btn btn-line block" disabled={!ready} onClick={() => make(false)}>빈 일정으로 내가 직접 짜기</button>
       </div>
     </div>
   );

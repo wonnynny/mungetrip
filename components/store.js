@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { DEFAULT_PREFS, placesOf, cityById } from '@/lib/data/catalog';
 import { buildItinerary } from '@/lib/plan';
 
-const KEY = 'mungetrip/v2';
+const KEY = 'mungetrip/v3';
 const SHARED_FIELDS = ['cityId', 'start', 'end', 'who', 'prefs', 'days', 'extra', 'spots', 'addedBy', 'expenses', 'people', 'activity'];
 
 const blank = () => ({ v: 2, trips: {}, currentId: null, settings: { sound: false, haptic: true, notify: true }, savedAt: 0 });
@@ -124,14 +124,14 @@ export function placeMap(trip) {
   return m;
 }
 
-export function createTrip({ cityId, start, end, who, prefs = DEFAULT_PREFS }) {
+export function createTrip({ cityId, start, end, who, prefs = DEFAULT_PREFS, recommend = true }) {
   const id = uid();
   const trip = {
     id, cityId, start, end, who, prefs,
     days: [], extra: {}, spots: { hotel: null, arrive: null, depart: null }, addedBy: {},
     expenses: [], people: ['나'], activity: [], checks: {}, memories: [], shared: null, createdAt: Date.now(),
   };
-  trip.days = buildItinerary(placesOf(cityId), trip, tripDays(trip));
+  trip.days = recommend ? buildItinerary(placesOf(cityId), trip, tripDays(trip)) : Array.from({ length: tripDays(trip) }, () => []);
   setState((s) => { s.trips[id] = trip; s.currentId = id; });
   return id;
 }

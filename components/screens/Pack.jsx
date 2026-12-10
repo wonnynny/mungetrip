@@ -1,8 +1,8 @@
 'use client';
 import { useState } from 'react';
 import { CONSULAR_CALL, countryOf, guideFor, localKit, LOCAL_LINE, packFor, phrasesOf, SECTIONS, storeUrl, directionsUrl, VERIFIED_AT } from '@/lib/data/catalog';
-import { back, currentTrip, dday, edit, go, openSheet, placeMap, setState, useStore } from '../store';
-import { fx, Header, Icon, Sheet, SheetHead, TabBar } from '../ui';
+import { back, currentTrip, dayDate, dday, edit, go, md, openSheet, placeMap, setState, toast, tripDays, uid, useStore } from '../store';
+import { Avatar, fx, Header, Icon, Sheet, SheetHead, TabBar } from '../ui';
 
 const speak = (text, lang) => {
   try { const u = new SpeechSynthesisUtterance(text); u.lang = lang; u.rate = 0.9; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch { /* 음성 없음 */ }
@@ -33,8 +33,6 @@ export default function Pack() {
   const tools = [
     ['address', '주소 카드', `택시 기사님께 보여 주기 · ${country.name}어 크게`, 'card', '#CFE4F2', () => go('address')],
     ['phrases', '상황별 회화', '식당 · 교통 · 쇼핑 · 읽어 주기', 'chat', '#E4EDF4', () => go('phrases')],
-    ['rate', '환율 계산기', `${localKit(country.code)?.currency || ''} ↔ 원`, 'money', '#E3EFE0', () => openSheet({ type: 'rate' })],
-    ['ledger', '가계부 · 정산', '함께 쓰는 사람과 나눠 내기', 'wallet', '#FBE3E5', () => go('ledger')],
     ['sos', '긴급 연락처', country.emergency, 'alert', '#F8D9C8', () => openSheet({ type: 'sos' })],
   ];
   return (
@@ -83,6 +81,9 @@ export default function Pack() {
           </div>
         ) : (
           <div className="stack gap10">
+            <RateCard trip={trip} />
+            <LedgerCard trip={trip} />
+            <h2 className="sec-title" style={{ margin: '10px 0 0' }}>더 보기</h2>
             {tools.map(([id, title, sub, icon, bg, fn]) => (
               <button key={id} className="card-line flex gap12" style={{ minHeight: 68, textAlign: 'left' }} onClick={() => { fx('tap'); fn(); }}>
                 <span className="tile" style={{ background: bg }}><Icon name={icon} size={20} /></span>
@@ -95,6 +96,102 @@ export default function Pack() {
       </div>
       <TabBar />
     </div>
+  );
+}
+
+const UNIT = { JP: '엔', CN: '위안', VN: '동', TH: '바트', TW: '대만달러', SG: '싱가포르달러', FR: '유로' };
+
+// 현지에서: 환율 계산기 (바로 쓰기)
+function RateCard({ trip }) {
+  const country = countryOf(trip.cityId);
+  const kit = localKit(country.code);
+  const unit = UNIT[country.code] || kit?.currency || '';
+  const rate = trip.rate || kit?.rate || 1;
+  const [amt, setAmt] = useState('100');
+  const [toWon, setToWon] = useState(true);
+  const [editRate, setEditRate] = useState(false);
+  const v = Number(amt) || 0;
+  const out = toWon ? `${Math.round(v * rate).toLocaleString('ko-KR')}원` : `${(v / rate).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}${unit}`;
+  return (
+    <section className="card-line stack gap12" style={{ padding: 16 }}>
+      <div className="flex between">
+        <span className="flex gap8"><span className="tile" style={{ background: '#E3EFE0', width: 32, height: 32 }}><Icon name="money" size={18} /></span><b style={{ fontSize: 16 }}>환율 계산기</b></span>
+        <button className="pill" style={{ border: 'none', height: 30, padding: '0 12px', background: 'var(--sky)' }} onClick={() => { fx('tap'); setToWon(!toWon); }}>{toWon ? `${unit} → 원` : `원 → ${unit}`} ⇄</button>
+      </div>
+      <label className="field" style={{ height: 56 }}>
+        <span className="sr">{toWon ? unit : '원'} 금액</span>
+        <input inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^0-9.]/g, ''))} style={{ fontSize: 22, fontWeight: 700 }} />
+        <span style={{ fontWeight: 700, color: 'var(--sub2)' }}>{toWon ? unit : '원'}</span>
+      </label>
+      <div className="card-soft flex between" style={{ padding: '12px 14px' }}><span className="small muted">{toWon ? '원화로' : `${unit}로`}</span><b style={{ fontSize: 24 }}>{out}</b></div>
+      <div className="chips">{(toWon ? [10, 50, 100, 500, 1000] : [10000, 50000, 100000]).map((x) => <button key={x} className="chip" onClick={() => { fx('tap'); setAmt(String(x)); }}>{x.toLocaleString('ko-KR')}</button>)}</div>
+      {editRate ? (
+        <form className="flex gap8" onSubmit={(e) => { e.preventDefault(); const r = Number(e.currentTarget.elements.rt.value); if (r > 0) { setState((s) => { s.trips[trip.id].rate = r; }); toast('환율을 바꿨어요'); } setEditRate(false); }}>
+          <label className="field grow" style={{ height: 44 }}><span className="small muted" style={{ whiteSpace: 'nowrap' }}>1{unit} =</span><input name="rt" inputMode="decimal" defaultValue={rate} aria-label="환율" /><span className="small muted">원</span></label>
+          <button className="btn sm btn-line">저장</button>
+        </form>
+      ) : (
+        <button className="link small" style={{ alignSelf: 'flex-start' }} onClick={() => setEditRate(true)}>1{unit} = {rate.toLocaleString('ko-KR')}원 {trip.rate ? '(내가 고친 환율)' : '(예시 환율)'} · 오늘 환율로 고치기</button>
+      )}
+    </section>
+  );
+}
+
+// 현지에서: 가계부 (바로 적기)
+function LedgerCard({ trip }) {
+  const { ui } = useStore();
+  const country = countryOf(trip.cityId);
+  const unit = UNIT[country.code] || '';
+  const people = trip.shared && ui.shareInfo?.members?.length ? ui.shareInfo.members.map((m) => m.name) : trip.people || ['나'];
+  const E = trip.expenses || [];
+  const total = E.reduce((a, e) => a + e.amount, 0);
+  const rate = trip.rate || localKit(country.code)?.rate || 0;
+  const [title, setTitle] = useState('');
+  const [amount, setAmount] = useState('');
+  const [payer, setPayer] = useState(people[0]);
+  const fmt = (n) => `${Math.round(n).toLocaleString('ko-KR')}${unit}`;
+  const n = dday(trip), days = tripDays(trip);
+  const dayIdx = n <= 0 && -n < days ? -n : 0;
+  const save = (e) => {
+    e.preventDefault();
+    const a = Number(amount);
+    if (!title.trim() || !a) return;
+    fx('add');
+    edit(`가계부에 ${title.trim()} ${a.toLocaleString('ko-KR')}${unit}을 적었어요`, (t) => { t.expenses = [{ id: uid(), title: title.trim(), amount: a, payer: people.includes(payer) ? payer : people[0], day: md(dayDate(t, dayIdx)), at: Date.now() }, ...(t.expenses || [])]; });
+    setTitle(''); setAmount('');
+  };
+  return (
+    <section className="card-line stack gap12" style={{ padding: 16 }}>
+      <div className="flex between">
+        <span className="flex gap8"><span className="tile" style={{ background: '#FBE3E5', width: 32, height: 32 }}><Icon name="wallet" size={18} /></span><b style={{ fontSize: 16 }}>가계부</b></span>
+        <button className="link small" onClick={() => { fx('tap'); go('ledger'); }}>정산 · 전체 보기</button>
+      </div>
+      <div className="stack" style={{ gap: 0 }}>
+        <span style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em' }}>{fmt(total)}</span>
+        <span className="tiny muted">{people.length}명 · 1인당 {fmt(people.length ? total / people.length : 0)}{rate ? ` · 약 ${Math.round(total * rate).toLocaleString('ko-KR')}원` : ''}</span>
+      </div>
+      <form className="stack gap8" onSubmit={save}>
+        <div className="flex gap8">
+          <input className="text-in grow" style={{ minWidth: 0 }} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="어디에 썼나요? (예: 택시)" aria-label="쓴 곳" />
+          <input className="text-in" style={{ width: 110 }} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))} placeholder={`0${unit}`} aria-label={`금액 (${unit})`} />
+        </div>
+        {people.length > 1 && <div className="chips"><span className="tiny muted" style={{ alignSelf: 'center' }}>낸 사람</span>{people.map((p) => <button type="button" key={p} className="chip" aria-pressed={payer === p} onClick={() => setPayer(p)}>{p}</button>)}</div>}
+        <button className="btn btn-point block" disabled={!title.trim() || !Number(amount)}>+ 적기</button>
+      </form>
+      {E.length > 0 && (
+        <div className="stack">
+          {E.slice(0, 4).map((e) => (
+            <div key={e.id} className="row" style={{ minHeight: 48 }}>
+              <Avatar name={e.payer} size={28} ring={false} color={e.payer === people[0] ? '#CFE4F2' : '#F8D2BE'} />
+              <span className="grow ellipsis" style={{ fontSize: 14, fontWeight: 500 }}>{e.title}</span>
+              <span className="tiny muted">{e.day}</span>
+              <b style={{ fontSize: 14, whiteSpace: 'nowrap' }}>{fmt(e.amount)}</b>
+            </div>
+          ))}
+          {E.length > 4 && <button className="link small" style={{ alignSelf: 'flex-start', marginTop: 6 }} onClick={() => go('ledger')}>{E.length - 4}개 더 보기</button>}
+        </div>
+      )}
+    </section>
   );
 }
 
