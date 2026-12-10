@@ -135,16 +135,37 @@ function Card({ p, trip }) {
   );
 }
 
+const LANG_NAME = { 'zh-CN': '중국어', 'zh-TW': '중국어(번체)', ja: '일본어', vi: '베트남어', th: '태국어', fr: '프랑스어', en: '영어' };
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* 아래 방법으로 */ }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok;
+  } catch { return false; }
+}
+
+function CopyRow({ label, text, big }) {
+  return (
+    <div className="flex gap10" style={{ alignItems: 'center' }}>
+      <span className="muted" style={{ width: 36, flex: 'none', fontSize: 13 }}>{label}</span>
+      <span className="grow" lang="zh" style={{ fontSize: big ? 20 : 14, fontWeight: big ? 700 : 500, lineHeight: 1.45, wordBreak: 'break-all', userSelect: 'text' }}>{text}</span>
+      <button className="btn xs btn-line" style={{ flex: 'none' }} aria-label={`${label} 복사`} onClick={async () => { fx('tap'); toast((await copyText(text)) ? `${label}을(를) 복사했어요` : '복사하지 못했어요. 길게 눌러 복사해 주세요'); }}>복사</button>
+    </div>
+  );
+}
+
 const detailCache = new Map();
 async function loadDetails(place, city) {
   let gid = place.googleId;
   if (!gid) {
-    const list = await googleSearch(`${place.en}, ${city.nameEn}`, { cityId: place.cityId }, 1);
+    const list = await googleSearch(`${place.en}, ${city.nameEn}`, { cityId: place.cityId || city.id }, 1);
     gid = list[0]?.googleId;
     if (!gid) return null;
   }
   if (detailCache.has(gid)) return detailCache.get(gid);
-  const p = fetch(`/api/places/${gid}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const p = fetch(`/api/places/${gid}?city=${place.cityId || ''}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   detailCache.set(gid, p);
   return p;
 }
@@ -205,6 +226,13 @@ export function PlaceSheet() {
         <div className="pad stack" style={{ paddingTop: 6 }}>
           {today && <div className="flex gap12" style={{ padding: '10px 0', borderBottom: '1px solid var(--line)', fontSize: 14 }}><span className="muted" style={{ width: 72, flex: 'none' }}>영업시간</span><span>{today.replace(/^[^:]+:\s*/, '')}{info.openNow === true ? ' · 지금 영업 중' : info.openNow === false ? ' · 지금은 닫힘' : ''}</span></div>}
           <div className="flex gap12" style={{ padding: '10px 0', borderBottom: '1px solid var(--line)', fontSize: 14 }}><span className="muted" style={{ width: 72, flex: 'none' }}>머무는 시간</span><span>약 {Math.round(place.mins / 6) / 10}시간</span></div>
+          {info?.local && (info.local.name || info.local.address) && (
+            <div className="stack gap8" style={{ padding: '12px 0', borderBottom: '1px solid var(--line)' }}>
+              <span className="tiny muted" style={{ fontWeight: 700 }}>{LANG_NAME[info.local.lang] || '현지어'}로 보여 주기 · 택시·길 묻기에</span>
+              {info.local.name && <CopyRow label="이름" text={info.local.name} big />}
+              {info.local.address && <CopyRow label="주소" text={info.local.address} />}
+            </div>
+          )}
           {(info?.address || place.pay) && <div className="flex gap12" style={{ padding: '10px 0', borderBottom: '1px solid var(--line)', fontSize: 14 }}><span className="muted" style={{ width: 72, flex: 'none' }}>{info?.address ? '주소' : '결제'}</span><span>{info?.address || place.pay}</span></div>}
         </div>
         <section className="pad stack gap12" style={{ paddingTop: 18, paddingBottom: 24 }}>

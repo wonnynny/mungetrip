@@ -1,4 +1,4 @@
-import { placesEnabled, searchText } from '@/lib/server/google';
+import { placesEnabled, smartSearch } from '@/lib/server/google';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,7 +8,7 @@ export async function GET(req) {
   const q = (u.searchParams.get('q') || '').slice(0, 120);
   if (!q) return Response.json({ places: [] });
   try {
-    const places = await searchText({
+    const places = await smartSearch({
       q, cityId: u.searchParams.get('city') || null,
       lat: Number(u.searchParams.get('lat')) || null, lng: Number(u.searchParams.get('lng')) || null,
       max: Math.min(Number(u.searchParams.get('max')) || 12, 20),
