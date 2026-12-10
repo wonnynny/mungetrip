@@ -103,25 +103,36 @@ export default function Explore() {
           <label className="sr" htmlFor="exq">장소 검색</label>
           <input id="exq" type="search" placeholder="가고 싶은 곳 검색" value={q} enterKeyHint="search" onChange={(e) => { setQ(e.target.value); if (!e.target.value) setAsked(''); }} />
         </form>
+        <button className="flex gap8" onClick={() => { fx('tap'); openSheet({ type: 'myplace', name: asked || q.trim() }); }}
+          style={{ alignSelf: 'flex-start', minHeight: 32, margin: '-4px 0 -6px', padding: 0, border: 'none', background: 'transparent', color: '#4F7A9E', fontSize: 13, fontWeight: 600, cursor: 'pointer', alignItems: 'center' }}>
+          <Icon name="plus" size={15} />블로그에서 본 곳, 목록에 없는 곳 직접 추가
+        </button>
       </header>
       <div role="tablist" aria-label="장소 종류" className="hscroll" style={{ padding: '14px 20px 10px', flex: 'none' }}>
         {['추천', ...KINDS].map((k) => <button key={k} role="tab" className="chip" aria-selected={!asked && cat === k} onClick={() => { fx('tap'); setAsked(''); setQ(''); setCat(k); }}>{k}</button>)}
       </div>
       <div className="scroll pad stack gap20" style={{ paddingTop: 4, paddingBottom: 20 }}>
-        {asked && <span className="small muted">‘{asked}’ 검색 결과{showMap ? ` ${g.list.length}곳 · 지도 번호를 누르면 그 장소로 가요` : ''}</span>}
+        {asked && (
+          <div className="flex between gap8" style={{ alignItems: 'center', flex: 'none' }}>
+            <span className="small muted" style={{ minWidth: 0 }}>‘{asked}’ 검색 결과{g.list.length ? ` ${g.list.length}곳` : ''}</span>
+            {g.list.length > 0 && <button className="btn xs btn-line" style={{ flex: 'none' }} onClick={() => { fx('tap'); openSheet({ type: 'myplace', name: asked }); }}><Icon name="plus" size={14} />원하는 곳이 없어요</button>}
+          </div>
+        )}
         {placesOn && g.busy && <span className="small muted">구글 지도에서 새 장소를 불러오는 중…</span>}
         {showMap && !g.busy && (
           <div style={{ flex: 'none' }}><TripMap layers={layers} anchors={hotel ? [{ ...hotel, mark: 'H' }] : []} height={220} mapsKey={ui.config?.mapsKey} selectedId={pick} onSelect={jump} label={`‘${asked}’ 검색 결과 ${g.list.length}곳의 위치 지도`} /></div>
         )}
         {g.list.map((p, i) => <Card key={p.id} p={p} trip={trip} n={showMap ? i + 1 : null} dist={distOf(p)} on={pick === p.id} />)}
-        {placesOn && !g.busy && !g.list.length && <span className="small muted">{china ? '중국 도시는 구글 지도 정보가 적어요. 뭉이 추천 장소를 함께 보여 드릴게요.' : '구글 지도에서 찾은 곳이 없어요.'}</span>}
+        {placesOn && !g.busy && !g.list.length && !asked && <span className="small muted">{china ? '중국 도시는 구글 지도 정보가 적어요. 뭉이 추천 장소를 함께 보여 드릴게요.' : '구글 지도에서 찾은 곳이 없어요.'}</span>}
+        {asked && !g.busy && !g.list.length && (
+          <button className="card-soft flex gap12" style={{ border: '1.5px solid #9CC6E4', textAlign: 'left', color: 'var(--ink)', minHeight: 64, flex: 'none' }} onClick={() => { fx('tap'); openSheet({ type: 'myplace', name: asked }); }}>
+            <span className="tile" style={{ background: '#FFFFFF' }}><Icon name="plus" size={20} /></span>
+            <span className="grow stack" style={{ gap: 0 }}><b style={{ fontSize: 15 }}>{`‘${asked}’을(를) 못 찾았어요`}</b><span className="tiny muted">중국어 이름이나 주소로 찾아서 ‘{asked}’(이)라는 이름으로 담을 수 있어요</span></span>
+            <Icon name="next" size={18} />
+          </button>
+        )}
         {localShown.length > 0 && (placesOn ? <h2 className="sec-title" style={{ margin: '4px 0 -8px' }}>뭉이 추천 장소</h2> : null)}
         {localShown.map((p) => <Card key={p.id} p={p} trip={trip} dist={asked ? distOf(p) : ''} />)}
-        <button className="card-soft flex gap12" style={{ border: '1.5px dashed #C9B9B3', background: '#FFFFFF', textAlign: 'left', color: 'var(--ink)', minHeight: 64 }} onClick={() => { fx('tap'); openSheet({ type: 'myplace', name: asked }); }}>
-          <span className="tile" style={{ background: 'var(--sky)' }}><Icon name="pin" size={20} /></span>
-          <span className="grow stack" style={{ gap: 0 }}><b style={{ fontSize: 15 }}>찾는 곳이 없나요?</b><span className="tiny muted">지도에서 위치를 찍어 내 장소로 담아요</span></span>
-          <Icon name="plus" size={18} />
-        </button>
         {!placesOn && <p className="tiny muted" style={{ margin: 0, lineHeight: 1.6 }}>구글 장소 키를 넣으면 실제 사진, 평점, 방문자 후기가 함께 나오고 장소가 자동으로 새로 고쳐져요.</p>}
       </div>
       <TabBar />
@@ -291,48 +302,163 @@ export function PlaceSheet() {
 }
 
 const MY_KINDS = ['맛집', '카페', '관광', '쇼핑', '야경', '체험', '숙소', '그 밖에'];
+const HANGUL_RE = /[가-힣]/;
 
-/** 탐색에 없는 곳: 지도에서 위치를 찍고 이름을 붙여 담아요 */
+/**
+ * 목록에 없는 곳 직접 추가
+ * 1) 찾기: 가게 이름 · 중국어 이름 · 주소 (구글 검색, 결과는 지도 번호와 함께)
+ * 2) 고르기: 누르면 지도에서 위치 확인, 내가 부를 이름·종류·날짜 정하고 담기
+ * 검색으로도 없을 때만 지도에서 직접 찍기
+ */
 export function MyPlaceSheet() {
   const { state, ui } = useStore();
   const trip = currentTrip(state);
   const days = tripDays(trip);
-  const [name, setName] = useState(ui.sheet?.name || '');
-  const [kind, setKind] = useState('맛집');
+  const city = cityById(trip.cityId);
+  const china = countryOf(trip.cityId).code === 'CN';
+  const typed = (ui.sheet?.name || '').trim();
+  const [q, setQ] = useState(typed);
+  const [list, setList] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [sel, setSel] = useState(null);
+  const [pinMode, setPinMode] = useState(false);
   const [pin, setPin] = useState(null);
+  const [name, setName] = useState(typed);
+  const [touched, setTouched] = useState(false);
+  const [kind, setKind] = useState('맛집');
   const [day, setDay] = useState('auto');
   const [memo, setMemo] = useState('');
+  const placesOn = !!ui.config?.places;
   const hotel = trip.spots?.hotel?.lat ? trip.spots.hotel : null;
-  const center = hotel || cityCenter(trip.cityId);
-  const layers = useMemo(() => [{ color: '#43302E', fill: '#B5CFE4', stops: pin ? [{ id: 'pin', name: name || '여기', lat: pin.lat, lng: pin.lng }] : [] }], [pin, name]);
-  const anchors = useMemo(() => (pin ? (hotel ? [{ ...hotel, mark: 'H' }] : []) : [{ ...center, name: hotel ? hotel.name : '도시 중심', mark: hotel ? 'H' : '·' }]), [pin, hotel, center]);
-  const ok = pin && name.trim();
+  const origin = hotel || cityCenter(trip.cityId);
+  const dist = (p) => (p?.lat ? `${hotel ? '숙소' : '도심'}에서 ${km(origin, p) < 10 ? km(origin, p).toFixed(1) : Math.round(km(origin, p))}km` : '');
+  const pick = list?.find((p) => p.id === sel) || null;
+
+  const search = async (text) => {
+    const t = (text ?? q).trim();
+    if (!t) return;
+    setPinMode(false); setPin(null);
+    if (!placesOn) { setList([]); return; }
+    setBusy(true); setSel(null);
+    const c = cityCenter(trip.cityId);
+    try {
+      const r = await fetch(`/api/places/search?q=${encodeURIComponent(`${t} ${city.nameEn}`)}&city=${trip.cityId}&lat=${c.lat}&lng=${c.lng}&max=8`);
+      const j = await r.json();
+      const res = j.places || [];
+      res.forEach((x) => seen.set(x.id, x));
+      setList(res);
+      if (res.length === 1) choose(res[0]);
+    } catch { setList([]); }
+    setBusy(false);
+  };
+  useEffect(() => { if (typed) search(typed); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function choose(p) {
+    fx('tap');
+    setSel(p.id);
+    if (!touched) setName(typed && HANGUL_RE.test(typed) && typed !== p.name ? typed : p.name);
+    if (MY_KINDS.includes(p.kind)) setKind(p.kind);
+  }
+  const ready = (pick || pin) && name.trim();
   const save = () => {
-    if (!ok) return;
-    const p = { id: `my:${uid()}`, cityId: trip.cityId, name: name.trim(), en: name.trim(), kind: kind === '그 밖에' ? '내 장소' : kind, area: '내가 지도에 추가', desc: memo.trim() || '내가 지도에서 추가한 장소', tags: [], famous: false, romantic: false, easy: true, vibe: 'quiet', mins: kind === '카페' ? 50 : kind === '숙소' ? 60 : 70, slot: kind === '야경' ? 'evening' : 'any', lat: pin.lat, lng: pin.lng, source: 'my' };
+    if (!ready) return;
+    const base = pick
+      ? { ...pick, en: pick.name !== name.trim() ? pick.name : pick.en }
+      : { id: `my:${uid()}`, cityId: trip.cityId, en: name.trim(), area: '내가 지도에 찍은 곳', tags: [], famous: false, romantic: false, easy: true, vibe: 'quiet', lat: pin.lat, lng: pin.lng, source: 'my' };
+    const p = {
+      ...base,
+      name: name.trim(),
+      kind: kind === '그 밖에' ? '내 장소' : kind,
+      desc: memo.trim() || base.desc || '내가 추가한 장소',
+      mins: base.mins || (kind === '카페' ? 50 : 70),
+      slot: kind === '야경' ? 'evening' : base.slot || 'any',
+    };
     seen.set(p.id, p);
     addPlace(p, day === 'auto' ? undefined : Number(day));
     closeSheet();
   };
+
+  const layers = useMemo(() => {
+    if (pinMode) return [{ color: '#43302E', fill: '#B5CFE4', stops: pin ? [{ id: 'pin', name: name || '여기', lat: pin.lat, lng: pin.lng }] : [], noLine: true }];
+    return [{ color: '#43302E', fill: '#B5CFE4', stops: list || [], noLine: true }];
+  }, [pinMode, pin, list, name]);
+  const anchors = useMemo(() => (hotel ? [{ ...hotel, mark: 'H' }] : (list?.length || pin) ? [] : [{ ...origin, name: '도시 중심', mark: '·' }]), [hotel, list, pin, origin]);
+  const showMap = pinMode || (list && list.length > 0);
+
   return (
-    <Sheet label="지도에서 내 장소 추가" tall>
-      <SheetHead title="내 장소 추가" sub="지도를 눌러 위치를 찍고 이름을 붙여요" />
+    <Sheet label="목록에 없는 곳 추가" tall>
+      <SheetHead title="직접 추가" sub={pinMode ? '지도를 눌러 위치를 찍어요' : '찾아서 고르고, 내가 부를 이름으로 담아요'} />
       <div className="scroll stack gap12">
-        <div style={{ flex: 'none' }}>
-          <TripMap layers={layers} anchors={anchors} height={240} mapsKey={ui.config?.mapsKey} onPick={(lat, lng) => { fx('tap'); setPin({ lat, lng }); }} label="위치를 찍는 지도" />
-        </div>
-        <span className="tiny" style={{ color: pin ? '#4F7A9E' : 'var(--sub)', fontWeight: pin ? 600 : 400 }}>{pin ? '위치를 찍었어요. 다시 누르면 옮겨져요' : '지도를 확대해서 정확한 곳을 눌러 주세요'}</span>
-        <label className="stack gap8"><span className="lab">이름</span><input className="text-in" value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 명가 딤섬" /></label>
-        <div className="stack gap8"><span className="lab">종류</span><div className="chips">{MY_KINDS.map((k) => <button key={k} className="chip" aria-pressed={kind === k} onClick={() => { fx('tap'); setKind(k); }}>{k}</button>)}</div></div>
-        <label className="stack gap8"><span className="lab">메모 (선택)</span><input className="text-in" value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="예: 블로그에서 본 딤섬집, 2층" /></label>
-        <label className="stack gap8"><span className="lab">담을 날</span>
-          <select value={day} onChange={(e) => setDay(e.target.value)} style={{ height: 48, borderRadius: 14, border: '1.5px solid var(--line2)', background: '#FFFFFF', padding: '0 12px', fontSize: 15 }}>
-            <option value="auto">비어 있는 날</option>
-            {Array.from({ length: days }, (_, i) => <option key={i} value={i}>Day {i + 1}</option>)}
-          </select>
-        </label>
+        {!pinMode && (
+          <form className="field" onSubmit={(e) => { e.preventDefault(); search(); }}>
+            <Icon name="search" size={18} color="var(--sub)" />
+            <label className="sr" htmlFor="myq">가게 이름, 중국어 이름, 주소로 찾기</label>
+            <input id="myq" type="search" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" placeholder={china ? '가게 이름 · 중국어 이름 · 주소' : '가게 이름 · 현지어 이름 · 주소'} autoFocus={!typed} />
+            {q && <button type="submit" className="btn xs btn-point" style={{ flex: 'none' }}>찾기</button>}
+          </form>
+        )}
+        {!pinMode && !list && !busy && (
+          <p className="tiny muted" style={{ margin: 0, lineHeight: 1.6 }}>
+            블로그나 지도 앱에서 본 {china ? '중국어 간판 이름(예: 名家点心)이나 주소(예: 市南区中山路 100号)' : '현지어 이름이나 주소'}를 붙여 넣으면 가장 잘 찾아요. 찾은 곳은 내가 부르는 이름으로 바꿔서 담을 수 있어요.
+          </p>
+        )}
+        {busy && <span className="small muted">찾는 중…</span>}
+        {showMap && (
+          <div style={{ flex: 'none' }}>
+            <TripMap layers={layers} anchors={anchors} height={200} mapsKey={ui.config?.mapsKey} selectedId={sel}
+              onSelect={pinMode ? undefined : (id) => { const p = list.find((x) => x.id === id); if (p) choose(p); }}
+              onPick={pinMode ? (lat, lng) => { fx('tap'); setPin({ lat, lng }); } : undefined}
+              label={pinMode ? '위치를 찍는 지도' : '찾은 곳의 위치 지도'} />
+          </div>
+        )}
+        {!pinMode && list?.length > 0 && !pick && <span className="tiny muted" style={{ fontWeight: 600 }}>{list.length}곳을 찾았어요 · 눌러서 위치를 확인하고 골라요</span>}
+        {!pinMode && list?.map((p, i) => (sel && sel !== p.id ? null : (
+          <button key={p.id} className="row row-btn" aria-pressed={sel === p.id} onClick={() => (sel === p.id ? setSel(null) : choose(p))}
+            style={{ borderRadius: 12, padding: '6px 8px', background: sel === p.id ? 'var(--softbg)' : 'transparent', border: sel === p.id ? '1.5px solid #9CC6E4' : 'none', minHeight: 56 }}>
+            <span className="num" style={sel === p.id ? { background: 'var(--point)', color: '#FFFFFF', width: 26, height: 26 } : { width: 26, height: 26 }}>{i + 1}</span>
+            <span className="grow stack" style={{ gap: 0, minWidth: 0, textAlign: 'left' }}>
+              <b className="ellipsis" style={{ fontSize: 15 }}>{p.name}</b>
+              <span className="tiny muted ellipsis">{[p.kind, p.area, dist(p)].filter(Boolean).join(' · ')}</span>
+            </span>
+            <span className="tiny" style={{ fontWeight: 600, color: '#4F7A9E', flex: 'none' }}>{sel === p.id ? '다시 고르기' : p.rating ? `★ ${p.rating}` : ''}</span>
+          </button>
+        )))}
+        {!pinMode && list && list.length === 0 && !busy && (
+          <span className="small muted">{placesOn ? '찾지 못했어요. 중국어 이름이나 주소로 다시 찾아보거나, 아래에서 지도에 직접 찍어 주세요.' : '장소 검색은 구글 장소 키가 있어야 켜져요. 지도에 직접 찍어 주세요.'}</span>
+        )}
+
+        {(pick || pin) && (
+          <div className="stack gap12" style={{ paddingTop: 4 }}>
+            <label className="stack gap8">
+              <span className="lab">내가 부를 이름</span>
+              <input className="text-in" value={name} onChange={(e) => { setTouched(true); setName(e.target.value); }} placeholder="예: 명가 딤섬" />
+              {pick && name.trim() !== pick.name && <span className="tiny muted">구글 지도 이름: {pick.name} · 사진·후기·중국어 주소는 그대로 볼 수 있어요</span>}
+              {pick && typed && HANGUL_RE.test(typed) && name.trim() !== typed && (
+                <button className="link small" style={{ alignSelf: 'flex-start' }} onClick={() => { setTouched(true); setName(typed); }}>‘{typed}’(으)로 부르기</button>
+              )}
+            </label>
+            <div className="stack gap8"><span className="lab">종류</span><div className="chips">{MY_KINDS.map((k) => <button key={k} className="chip" aria-pressed={kind === k} onClick={() => { fx('tap'); setKind(k); }}>{k}</button>)}</div></div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+              <label className="stack gap8"><span className="lab">담을 날</span>
+                <select value={day} onChange={(e) => setDay(e.target.value)} style={{ height: 48, borderRadius: 14, border: '1.5px solid var(--line2)', background: '#FFFFFF', padding: '0 12px', fontSize: 15 }}>
+                  <option value="auto">비어 있는 날</option>
+                  {Array.from({ length: days }, (_, i) => <option key={i} value={i}>Day {i + 1}</option>)}
+                </select>
+              </label>
+              <label className="stack gap8"><span className="lab">메모 (선택)</span><input className="text-in" value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="예: 2층, 새우만두" /></label>
+            </div>
+          </div>
+        )}
+
+        {pinMode ? (
+          <button className="link small" style={{ alignSelf: 'flex-start' }} onClick={() => { fx('tap'); setPinMode(false); setPin(null); }}>← 검색으로 찾기</button>
+        ) : (
+          <button className="link small" style={{ alignSelf: 'flex-start', color: 'var(--sub2)' }} onClick={() => { fx('tap'); setPinMode(true); setSel(null); if (!touched && !name) setName(typed); }}>검색해도 없으면 지도에서 직접 찍기</button>
+        )}
       </div>
-      <button className="btn btn-point block" disabled={!ok} onClick={save}>{!pin ? '지도에서 위치를 찍어 주세요' : !name.trim() ? '이름을 넣어 주세요' : '일정에 담기'}</button>
+      <button className="btn btn-point block" disabled={!ready} onClick={save}>
+        {ready ? `${day === 'auto' ? '일정' : `Day ${Number(day) + 1}`}에 담기` : pinMode ? (pin ? '이름을 넣어 주세요' : '지도에서 위치를 찍어 주세요') : list?.length ? '찾은 곳 중에서 골라 주세요' : '먼저 찾아 주세요'}
+      </button>
     </Sheet>
   );
 }
