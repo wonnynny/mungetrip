@@ -51,7 +51,7 @@ export function addPlace(place, dayIdx) {
 }
 export function removePlace(place) {
   fx('tap');
-  edit(`${place.name}을(를) 일정에서 뺐어요`, (t) => { t.days = t.days.map((l) => (l || []).filter((x) => x !== place.id)); });
+  edit(`${place.name}을(를) 일정에서 뺐어요`, (t) => { t.days = t.days.map((l) => (l || []).filter((x) => x !== place.id && x !== place.localId)); });
 }
 
 export default function Explore() {
@@ -88,7 +88,7 @@ export default function Explore() {
       <header className="pad stack gap12" style={{ padding: 'calc(var(--safe-t) + 12px) 20px 0' }}>
         <div className="flex between" style={{ alignItems: 'baseline' }}>
           <h1 className="title">{city.name} 둘러보기</h1>
-          <span className="tiny muted">{placesOn ? 'Google 지도 정보' : '뭉이 추천'}</span>
+          <span className="tiny muted">{placesOn ? '구글 지도 정보' : '뭉이 추천'}</span>
         </div>
         <form className="field" onSubmit={(e) => { e.preventDefault(); fx('tap'); setAsked(q.trim()); }}>
           <Icon name="search" size={18} color="var(--sub)" />
@@ -114,7 +114,8 @@ export default function Explore() {
 }
 
 function Card({ p, trip }) {
-  const d = whereIs(trip, p.id);
+  const d0 = whereIs(trip, p.id);
+  const d = d0 >= 0 ? d0 : p.localId ? whereIs(trip, p.localId) : -1;
   return (
     <article className="stack gap10">
       <button className="row-btn" aria-label={`${p.name} 사진과 후기 보기`} onClick={() => { fx('tap'); seen.set(p.id, p); openSheet({ type: 'place', id: p.id }); }}>
