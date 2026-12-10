@@ -141,7 +141,7 @@ export function HotelSearch() {
     back();
     toast('숙소를 정했어요. 동선을 다시 계산했어요');
   };
-  const layers = useMemo(() => [{ color: '#43302E', fill: '#B5CFE4', stops: list || [] }], [list]);
+  const layers = useMemo(() => [{ color: '#43302E', fill: '#B5CFE4', stops: list || [], noLine: true }], [list]);
   return (
     <div className="full">
       <Header title="숙소 찾기" />

@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { cityById, cityCenter, countryOf, directionsUrl, KINDS, placesOf } from '@/lib/data/catalog';
+import { cityById, cityCenter, countryOf, directionsUrl, KINDS, km, placesOf } from '@/lib/data/catalog';
+import TripMap from '../TripMap';
 import { rankPlaces } from '@/lib/plan';
 import { closeSheet, currentTrip, edit, getUi, openSheet, placeMap, toast, tripDays, useStore } from '../store';
 import { fx, Icon, PlacePhoto, Stars, TabBar } from '../ui';
@@ -80,7 +81,14 @@ export default function Explore() {
     return () => { dead = true; };
   }, [placesOn, cat, asked, trip.cityId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [pick, setPick] = useState(null);
   const names = new Set(g.list.map((p) => p.name.replace(/\s/g, '')));
+  const hotel = trip.spots?.hotel?.lat ? trip.spots.hotel : null;
+  const origin = hotel || cityCenter(trip.cityId);
+  const distOf = (p) => (p.lat ? `${hotel ? '숙소' : '도심'}에서 ${km(origin, p) < 10 ? km(origin, p).toFixed(1) : Math.round(km(origin, p))}km` : '');
+  const showMap = !!asked && g.list.length > 1;
+  const layers = useMemo(() => [{ color: '#43302E', fill: '#B5CFE4', stops: showMap ? g.list : [], noLine: true }], [showMap, g.list]);
+  const jump = (id) => { fx('tap'); setPick(id); document.getElementById(`card-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
   const localShown = local.filter((p) => !names.has(p.name.replace(/\s/g, '')));
   const china = countryOf(trip.cityId).code === 'CN';
   return (
@@ -100,12 +108,15 @@ export default function Explore() {
         {['추천', ...KINDS].map((k) => <button key={k} role="tab" className="chip" aria-selected={!asked && cat === k} onClick={() => { fx('tap'); setAsked(''); setQ(''); setCat(k); }}>{k}</button>)}
       </div>
       <div className="scroll pad stack gap20" style={{ paddingTop: 4, paddingBottom: 20 }}>
-        {asked && <span className="small muted">‘{asked}’ 검색 결과</span>}
+        {asked && <span className="small muted">‘{asked}’ 검색 결과{showMap ? ` ${g.list.length}곳 · 지도 번호를 누르면 그 장소로 가요` : ''}</span>}
         {placesOn && g.busy && <span className="small muted">구글 지도에서 새 장소를 불러오는 중…</span>}
-        {g.list.map((p) => <Card key={p.id} p={p} trip={trip} />)}
+        {showMap && !g.busy && (
+          <div style={{ flex: 'none' }}><TripMap layers={layers} anchors={hotel ? [{ ...hotel, mark: 'H' }] : []} height={220} mapsKey={ui.config?.mapsKey} selectedId={pick} onSelect={jump} label={`‘${asked}’ 검색 결과 ${g.list.length}곳의 위치 지도`} /></div>
+        )}
+        {g.list.map((p, i) => <Card key={p.id} p={p} trip={trip} n={showMap ? i + 1 : null} dist={distOf(p)} on={pick === p.id} />)}
         {placesOn && !g.busy && !g.list.length && <span className="small muted">{china ? '중국 도시는 구글 지도 정보가 적어요. 뭉이 추천 장소를 함께 보여 드릴게요.' : '구글 지도에서 찾은 곳이 없어요.'}</span>}
         {localShown.length > 0 && (placesOn ? <h2 className="sec-title" style={{ margin: '4px 0 -8px' }}>뭉이 추천 장소</h2> : null)}
-        {localShown.map((p) => <Card key={p.id} p={p} trip={trip} />)}
+        {localShown.map((p) => <Card key={p.id} p={p} trip={trip} dist={asked ? distOf(p) : ''} />)}
         {!placesOn && <p className="tiny muted" style={{ margin: 0, lineHeight: 1.6 }}>구글 장소 키를 넣으면 실제 사진, 평점, 방문자 후기가 함께 나오고 장소가 자동으로 새로 고쳐져요.</p>}
       </div>
       <TabBar />
@@ -113,18 +124,20 @@ export default function Explore() {
   );
 }
 
-function Card({ p, trip }) {
+function Card({ p, trip, n, dist, on }) {
   const d0 = whereIs(trip, p.id);
   const d = d0 >= 0 ? d0 : p.localId ? whereIs(trip, p.localId) : -1;
   return (
-    <article className="stack gap10">
-      <button className="row-btn" aria-label={`${p.name} 사진과 후기 보기`} onClick={() => { fx('tap'); seen.set(p.id, p); openSheet({ type: 'place', id: p.id }); }}>
+    <article id={`card-${p.id}`} className="stack gap10" style={on ? { outline: '2px solid #9CC6E4', outlineOffset: 6, borderRadius: 20 } : null}>
+      <button className="row-btn" style={{ position: 'relative' }} aria-label={`${n ? `${n}번 ` : ''}${p.name} 사진과 후기 보기`} onClick={() => { fx('tap'); seen.set(p.id, p); openSheet({ type: 'place', id: p.id }); }}>
         <PlacePhoto place={p} height={168} />
+        {n && <span className="num" style={{ position: 'absolute', left: 10, top: 10, background: '#FFFFFF', boxShadow: '0 1px 4px rgba(67,48,46,0.25)' }}>{n}</span>}
       </button>
       <div className="flex gap12" style={{ alignItems: 'flex-start' }}>
-        <div className="grow stack" style={{ gap: 3 }}>
+        <div className="grow stack" style={{ gap: 3, minWidth: 0 }}>
           <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>{p.name}</h2>
-          <span className="small muted">{p.kind}{p.area ? ` · ${p.area}` : ''}{p.rating ? ' · ' : ''}{p.rating && <span style={{ color: 'var(--ink)' }}><Stars rating={p.rating} count={p.ratingCount} /></span>}</span>
+          {(p.area || dist) && <span className="small" style={{ color: 'var(--sub2)', fontWeight: 500 }}><Icon name="pin" size={13} /> {[p.area, dist].filter(Boolean).join(' · ')}</span>}
+          <span className="small muted">{p.kind}{p.rating ? ' · ' : ''}{p.rating && <span style={{ color: 'var(--ink)' }}><Stars rating={p.rating} count={p.ratingCount} /></span>}</span>
           {p.desc && <span className="small muted ellipsis">{p.desc}</span>}
         </div>
         {d >= 0
