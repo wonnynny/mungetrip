@@ -77,7 +77,7 @@ export default function TripMap({ layers, anchors = [], height = 272, radius = 2
     gref.current.objs = [];
     const bounds = new gm.LatLngBounds();
     layers.forEach((l) => {
-      const path = [...(l.start ? [l.start] : []), ...l.stops].filter((p) => p?.lat).map((p) => ({ lat: p.lat, lng: p.lng }));
+      const path = [...(l.start ? [l.start] : []), ...l.stops, ...(l.end ? [l.end] : [])].filter((p) => p?.lat).map((p) => ({ lat: p.lat, lng: p.lng }));
       if (path.length > 1) {
         gref.current.objs.push(new gm.Polyline({ map, path, strokeOpacity: 0, icons: [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 1, strokeColor: l.color, strokeWeight: 4, scale: 2 }, offset: '0', repeat: '12px' }] }));
       }
@@ -130,7 +130,7 @@ export default function TripMap({ layers, anchors = [], height = 272, radius = 2
           <rect width={proj.W} height={proj.H} fill="#EEF1EC" />
           {Array.from({ length: 7 }, (_, i) => <path key={i} d={`M0 ${(i + 1) * proj.H / 8}H${proj.W}M${(i + 1) * proj.W / 8} 0V${proj.H}`} stroke="#FFFFFF" strokeWidth={i % 3 === 1 ? 9 : 5} />)}
           {layers.map((l, li) => {
-            const pts = [...(l.start ? [l.start] : []), ...l.stops].filter((p) => p?.lat);
+            const pts = [...(l.start ? [l.start] : []), ...l.stops, ...(l.end ? [l.end] : [])].filter((p) => p?.lat);
             return pts.length > 1 ? <path key={`r${li}`} d={'M' + pts.map((p) => `${proj.x(p.lng)} ${proj.y(p.lat)}`).join('L')} fill="none" stroke={l.color} strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1 8" /> : null;
           })}
           {anchors.map((a, i) => a?.lat ? (

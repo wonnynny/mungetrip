@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { signIn, signOut } from 'next-auth/react';
 import { cityById, countryOf, localKit } from '@/lib/data/catalog';
 import { closeSheet, currentTrip, dayDate, dday, deleteLocalData, edit, go, joinShare, leaveShare, md, openSheet, setState, shareModeNow, startShare, switchTrip, toast, tripDays, uid, useStore } from '../store';
-import { Avatar, fx, Header, Icon, Mungi, Sheet, SheetHead, Toggle } from '../ui';
+import { Avatar, fx, Header, Icon, Mungi, Sheet, SheetHead, TabBar, Toggle } from '../ui';
 
 const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? '방금' : m < 60 ? `${m}분 전` : m < 1440 ? `${Math.round(m / 60)}시간 전` : `${Math.round(m / 1440)}일 전`; };
 
@@ -243,9 +243,10 @@ export function Settings() {
   const trips = Object.values(state.trips).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   const set = (k, v) => setState((s) => { s.settings = { ...s.settings, [k]: v }; });
   const T = [['sound', '효과음', '담기 · 완료할 때 아주 짧은 소리 (한 점)'], ['haptic', '진동', '버튼을 누를 때 짧게 톡 (안드로이드)'], ['notify', '준비 알림', '홈에서 출발 전 할 일을 먼저 보여 줘요']];
+  const asTab = ui.tab === 'settings' && ui.route !== 'settings';
   return (
-    <div className="full">
-      <Header title="내 정보" />
+    <div className={asTab ? 'screen' : 'full'}>
+      {asTab ? <header className="pad" style={{ padding: 'calc(var(--safe-t) + 12px) 20px 8px' }}><h1 className="title">설정</h1></header> : <Header title="설정" />}
       <div className="scroll pad stack gap24" style={{ paddingTop: 4, paddingBottom: 24 }}>
         <section className="flex gap12">
           {cfg.user?.image ? <img src={cfg.user.image} alt="" width="56" height="56" style={{ borderRadius: 28 }} referrerPolicy="no-referrer" /> : <Avatar name={cfg.user?.name || '나'} size={56} ring={false} />}
@@ -268,6 +269,7 @@ export function Settings() {
             );
           })}
           <button className="row row-btn" style={{ fontWeight: 600, fontSize: 14 }} onClick={() => { fx('tap'); go('newtrip'); }}>+ 새 여행 만들기</button>
+          <button className="row row-btn" onClick={() => { fx('tap'); go('memory'); }}><span className="tile" style={{ background: '#FBE3E5' }}><Icon name="book" size={18} /></span><span className="grow stack" style={{ gap: 0 }}><b style={{ fontSize: 15 }}>여행 기록</b><span className="tiny muted">사진 · 하루 메모</span></span><Icon name="next" size={18} color="#B3A6A3" /></button>
         </section>
         <section className="stack">
           <h2 className="sec-title">소리 · 알림</h2>
@@ -287,6 +289,7 @@ export function Settings() {
           <button className="btn sm" style={{ background: 'transparent', color: 'var(--danger)', fontWeight: 600, fontSize: 13 }} onClick={() => { if (window.confirm('이 기기에 저장된 여행을 모두 지울까요?')) deleteLocalData(); }}>이 기기의 여행 기록 지우기</button>
         </div>
       </div>
+      {asTab && <TabBar />}
     </div>
   );
 }

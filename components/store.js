@@ -5,7 +5,7 @@ import { DEFAULT_PREFS, placesOf, cityById } from '@/lib/data/catalog';
 import { buildItinerary } from '@/lib/plan';
 
 const KEY = 'mungetrip/v4';
-const SHARED_FIELDS = ['cityId', 'start', 'end', 'who', 'prefs', 'days', 'extra', 'spots', 'addedBy', 'expenses', 'people', 'activity'];
+const SHARED_FIELDS = ['cityId', 'start', 'end', 'who', 'prefs', 'days', 'extra', 'spots', 'addedBy', 'expenses', 'people', 'activity', 'flights', 'anchorsOn', 'fixed', 'stay', 'memo'];
 
 const blank = () => ({ v: 4, trips: {}, currentId: null, settings: { sound: false, haptic: true, notify: true }, savedAt: 0 });
 
@@ -134,6 +134,54 @@ export function createTrip({ cityId, start, end, who, prefs = DEFAULT_PREFS, rec
   trip.days = recommend ? buildItinerary(placesOf(cityId), trip, tripDays(trip)) : Array.from({ length: tripDays(trip) }, () => []);
   setState((s) => { s.trips[id] = trip; s.currentId = id; });
   return id;
+}
+
+// ───────── 일정 직접 편집
+export function setFixedTime(key, minutes) {
+  edit(null, (t) => { const f = { ...(t.fixed || {}) }; if (minutes == null) delete f[key]; else f[key] = minutes; t.fixed = f; });
+}
+export function setStay(id, minutes) { edit(null, (t) => { t.stay = { ...(t.stay || {}), [id]: minutes }; }); }
+export function setMemo(id, text) { edit(null, (t) => { const m = { ...(t.memo || {}) }; if (text) m[id] = text; else delete m[id]; t.memo = m; }); }
+export function reorderStop(d, from, to) {
+  if (from === to) return;
+  edit(null, (t) => { const a = [...(t.days[d] || [])]; const [x] = a.splice(from, 1); a.splice(to, 0, x); t.days[d] = a; });
+}
+export function moveStopToDay(id, to) {
+  edit(null, (t) => { t.days = t.days.map((l) => (l || []).filter((x) => x !== id)); t.days[to] = [...(t.days[to] || []), id]; });
+}
+export function removeStop(id) {
+  edit(null, (t) => { t.days = t.days.map((l) => (l || []).filter((x) => x !== id)); if (t.fixed?.[id] != null) { const f = { ...t.fixed }; delete f[id]; t.fixed = f; } });
+}
+
+/** 여행 수정: 여행지·날짜·동행, 일정은 keep(그대로)/redo(추천)/blank(빈 일정) */
+export function updateTrip({ cityId, start, end, who, plan }) {
+  const cur = currentTrip();
+  if (!cur) return;
+  const moved = cityId !== cur.cityId;
+  edit('여행 정보를 바꿨어요', (t) => {
+    t.cityId = cityId; t.start = start; t.end = end; t.who = who;
+    const n = tripDays(t);
+    const mode = moved && plan === 'keep' ? 'redo' : plan;
+    if (mode === 'keep') {
+      const old = (t.days || []).map((l) => [...(l || [])]);
+      const next = Array.from({ length: n }, (_, i) => old[i] || []);
+      if (old.length > n) next[n - 1] = [...next[n - 1], ...old.slice(n).flat()];
+      t.days = next;
+    } else if (mode === 'redo') {
+      t.days = buildItinerary(placesOf(cityId), t, n);
+    } else {
+      t.days = Array.from({ length: n }, () => []);
+    }
+    if (mode !== 'keep') { t.fixed = {}; t.stay = {}; }
+    if (moved) { t.spots = { hotel: null, arrive: null, depart: null }; t.extra = {}; t.fixed = {}; }
+  });
+}
+export function deleteTrip(id) {
+  setState((s) => {
+    delete s.trips[id];
+    if (s.currentId === id) s.currentId = Object.values(s.trips).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0]?.id || null;
+  });
+  resetTo(currentTrip() ? null : 'newtrip', 'home');
 }
 
 export function switchTrip(id) { setState((s) => { s.currentId = id; }); setTab('home'); }

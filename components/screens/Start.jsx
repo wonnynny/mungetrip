@@ -1,8 +1,8 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { signIn } from 'next-auth/react';
 import { CITY_LIST, WHOS, countryOf } from '@/lib/data/catalog';
-import { closeSheet, createTrip, getState, openSheet, resetTo, setUi, toast, useStore, WEEK } from '../store';
+import { back, closeSheet, createTrip, currentTrip, deleteTrip, getState, openSheet, resetTo, setUi, toast, updateTrip, useStore, WEEK } from '../store';
 import { fx, Header, Icon, Sheet, SheetHead } from '../ui';
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -102,6 +102,80 @@ export function NewTrip() {
       <div className="pad stack gap8" style={{ padding: '12px 24px calc(24px + var(--safe-b))' }}>
         <button className="btn btn-point block" disabled={!ready} onClick={() => make(true)}>{ready ? '뭉이가 추천 일정 짜 주기' : missing}</button>
         <button className="btn btn-line block" disabled={!ready} onClick={() => make(false)}>빈 일정으로 내가 직접 짜기</button>
+      </div>
+    </div>
+  );
+}
+
+export function TripEdit() {
+  const { state, ui } = useStore();
+  const trip = currentTrip(state);
+  const draft = ui.draft?.editId === trip?.id ? ui.draft : null;
+  useEffect(() => {
+    if (trip && !draft) setUi({ draft: { editId: trip.id, cityId: trip.cityId, who: trip.who, start: trip.start, end: trip.end, plan: 'keep' } });
+  }, [trip?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!trip || !draft) return null;
+  const keep = (patch) => setUi({ draft: { ...draft, ...patch } });
+  const moved = draft.cityId !== trip.cityId;
+  const plan = moved && draft.plan === 'keep' ? 'redo' : draft.plan;
+  const s = parse(draft.start), e = parse(draft.end), nights = Math.round((e - s) / 86400000);
+  const PLANS = [
+    ['keep', '담은 장소 그대로 두기', '날짜가 줄면 남는 장소는 마지막 날로 옮겨요'],
+    ['redo', '뭉이 추천으로 다시 짜기', '담은 장소를 비우고 새로 추천해요'],
+    ['blank', '빈 일정으로 내가 직접 짜기', '모두 비우고 탐색에서 직접 담아요'],
+  ];
+  const save = () => {
+    fx('done');
+    updateTrip({ cityId: draft.cityId, start: draft.start, end: draft.end, who: draft.who, plan });
+    setUi({ draft: null });
+    back();
+    toast(plan === 'redo' ? '여행 정보를 바꾸고 일정을 새로 짰어요' : plan === 'blank' ? '여행 정보를 바꾸고 일정을 비웠어요' : '여행 정보를 바꿨어요');
+  };
+  const remove = () => {
+    if (!window.confirm(`${CITY_LIST.find((c) => c.id === trip.cityId)?.name} 여행을 지울까요? 담은 장소와 가계부도 함께 지워져요.`)) return;
+    fx('tap'); setUi({ draft: null }); deleteTrip(trip.id); toast('여행을 지웠어요');
+  };
+  return (
+    <div className="full">
+      <Header title="여행 수정" onBack={() => { setUi({ draft: null }); back(); }} />
+      <div className="scroll pad stack gap20" style={{ paddingTop: 0, paddingBottom: 16 }}>
+        <section className="stack gap10">
+          <h2 className="sec-title" style={{ margin: 0, fontSize: 14 }}>여행지</h2>
+          <div className="chips">{CITY_LIST.map((c) => <button key={c.id} className="chip" aria-pressed={draft.cityId === c.id} onClick={() => { fx('tap'); keep({ cityId: c.id }); }}>{c.name}</button>)}</div>
+        </section>
+        <section className="stack gap10">
+          <h2 className="sec-title" style={{ margin: 0, fontSize: 14 }}>날짜</h2>
+          <button className="field" style={{ border: 'none', textAlign: 'left', borderRadius: 14 }} onClick={() => { fx('tap'); openSheet({ type: 'calendar' }); }}>
+            <Icon name="cal" size={18} color="var(--sub)" />
+            <span className="grow">{s.getMonth() + 1}월 {s.getDate()}일 ({WEEK[s.getDay()]}) – {e.getMonth() + 1}월 {e.getDate()}일 ({WEEK[e.getDay()]})</span>
+            <span className="small muted">{nights}박 {nights + 1}일</span>
+          </button>
+        </section>
+        <section className="stack gap10">
+          <h2 className="sec-title" style={{ margin: 0, fontSize: 14 }}>누구랑</h2>
+          <div className="seg" role="radiogroup" aria-label="동행">{WHOS.map((w) => <button key={w} role="radio" aria-checked={draft.who === w} onClick={() => { fx('tap'); keep({ who: w }); }}>{w}</button>)}</div>
+        </section>
+        <section className="stack gap10">
+          <h2 className="sec-title" style={{ margin: 0, fontSize: 14 }}>일정은 어떻게 할까요?</h2>
+          <div role="radiogroup" aria-label="일정 처리" className="stack gap8">
+            {PLANS.map(([id, title, sub]) => {
+              const off = moved && id === 'keep';
+              const on = plan === id;
+              return (
+                <button key={id} role="radio" aria-checked={on} disabled={off} onClick={() => { fx('tap'); keep({ plan: id }); }}
+                  className="flex gap12" style={{ minHeight: 58, padding: '10px 14px', borderRadius: 16, textAlign: 'left', color: 'var(--ink)', border: on ? '1.5px solid #9CC6E4' : '1.5px solid var(--line2)', background: on ? 'var(--softbg)' : '#FFFFFF', opacity: off ? 0.45 : 1 }}>
+                  <span style={{ width: 20, height: 20, borderRadius: 10, flex: 'none', boxSizing: 'border-box', border: on ? '6px solid var(--point)' : '2px solid #CFC4C0' }} />
+                  <span className="grow stack" style={{ gap: 2 }}><b style={{ fontSize: 15 }}>{title}</b><span className="tiny muted">{sub}</span></span>
+                </button>
+              );
+            })}
+          </div>
+          {moved && <span className="tiny" style={{ color: 'var(--danger)' }}>여행지를 바꾸면 담은 장소와 숙소를 쓸 수 없어서 일정을 새로 짜요.</span>}
+        </section>
+      </div>
+      <div className="stack gap4" style={{ padding: '10px 24px calc(18px + var(--safe-b))', borderTop: '1px solid var(--line)' }}>
+        <button className="btn btn-point block" onClick={save}>저장하기</button>
+        <button className="btn sm" style={{ background: 'transparent', color: 'var(--danger)', fontWeight: 600 }} onClick={remove}>이 여행 지우기</button>
       </div>
     </div>
   );

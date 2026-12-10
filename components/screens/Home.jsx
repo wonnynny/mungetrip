@@ -1,9 +1,8 @@
 'use client';
 import { cityById, packFor } from '@/lib/data/catalog';
-import { schedule } from '@/lib/plan';
+import { dayRows, fmtTime } from '@/lib/plan';
 import { currentTrip, dayDate, dday, go, md, placeMap, setTab, tripDays, useStore, WEEK } from '../store';
 import { Avatar, fx, Icon, Mungi, TabBar } from '../ui';
-import { anchorsFor } from './Itinerary';
 
 export default function Home() {
   const { state, ui } = useStore();
@@ -13,8 +12,7 @@ export default function Home() {
   const n = dday(trip), days = tripDays(trip);
   const todayIdx = n <= 0 && -n < days ? -n : 0;
   const byId = placeMap(trip);
-  const { start } = anchorsFor(trip, todayIdx, days);
-  const sch = schedule(trip.days[todayIdx] || [], trip, byId, { start });
+  const sch = { stops: dayRows(trip, todayIdx, byId).filter((r) => r.type === 'stop').map((r) => ({ place: r.place, time: fmtTime(r.time) })) };
   const pack = packFor(trip);
   const done = pack.filter((p) => trip.checks?.[p.id]).length;
   const nextTodo = pack.filter((p) => !trip.checks?.[p.id]).sort((a, b) => (b.due || 0) - (a.due || 0))[0];
@@ -27,7 +25,11 @@ export default function Home() {
         <div style={{ background: 'linear-gradient(180deg, #CFE4F2 0%, #E6F1F9 100%)', padding: 'calc(var(--safe-t) + 28px) 20px 22px', borderRadius: '0 0 28px 28px' }}>
           <div className="flex" style={{ alignItems: 'flex-end', gap: 8 }}>
             <div className="grow stack gap4" style={{ paddingBottom: 6 }}>
-              <span style={{ fontSize: 14, fontWeight: 500 }}>{city.name} · {md(d0)} – {md(dl)} · {trip.who}랑</span>
+              <span className="flex" style={{ fontSize: 14, fontWeight: 500, gap: 2, alignItems: 'center' }}>{city.name} · {md(d0)} – {md(dl)} · {trip.who}랑
+                <button aria-label="여행 수정" onClick={() => { fx('tap'); go('tripedit'); }} style={{ width: 32, height: 32, margin: '-6px 0', border: 'none', background: 'transparent', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+                  <span style={{ width: 22, height: 22, borderRadius: 11, background: 'rgba(255,255,255,0.85)', border: '1px solid rgba(67,48,46,0.18)', boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="edit" size={12} stroke={2.4} /></span>
+                </button>
+              </span>
               <h1 className="jua" style={{ margin: 0, fontSize: 32, lineHeight: 1.15 }}>{headline}</h1>
             </div>
             <Mungi pose="front" size={96} float alt="웃고 있는 뭉이" />
@@ -57,16 +59,6 @@ export default function Home() {
             {members.length > 1 ? <span className="flex">{members.slice(0, 4).map((m, i) => <span key={m.id} style={{ marginLeft: i ? -8 : 0 }}><Avatar name={m.name} color={m.color} size={26} /></span>)}</span> : <Icon name="invite" size={18} />}
             {members.length > 1 ? `${members.length}명이 함께 쓰는 중` : '일행 초대하기'}
           </button>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-            <button className="card-line stack gap8" style={{ textAlign: 'left', padding: '16px', minHeight: 96 }} onClick={() => { fx('tap'); go('settings'); }}>
-              <span className="tile" style={{ background: '#CFE4F2' }}>{ui.config?.user ? <Avatar name={ui.config.user.name} size={24} ring={false} color="#FFFFFF" /> : <Icon name="user" size={20} />}</span>
-              <span className="stack" style={{ gap: 0 }}><b style={{ fontSize: 15 }}>내 정보</b><span className="tiny muted ellipsis">{ui.config?.user ? `${ui.config.user.name}님` : '로그인 · 내 여행 · 설정'}</span></span>
-            </button>
-            <button className="card-line stack gap8" style={{ textAlign: 'left', padding: '16px', minHeight: 96 }} onClick={() => { fx('tap'); go('memory'); }}>
-              <span className="tile" style={{ background: '#FBE3E5' }}><Icon name="book" size={20} /></span>
-              <span className="stack" style={{ gap: 0 }}><b style={{ fontSize: 15 }}>여행 기록</b><span className="tiny muted ellipsis">사진 · 하루 메모</span></span>
-            </button>
-          </div>
         </div>
       </div>
       <TabBar />

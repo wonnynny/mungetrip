@@ -43,7 +43,9 @@ const P = {
   card: 'M4 6h16v12H4zM8 10h8M8 14h5', chat: 'M5 5h14v10H9l-4 4z', money: 'M7 8h10M7 12h10M7 16h6', wallet: 'M5 7h14v11H5zM5 11h14M15 15h2',
   alert: 'M12 4l8 15H4zM12 10v4M12 17v.5', copy: 'M8 8h11v11H8zM5 5h11v3M5 5v11h3', share: 'M12 4v11M8 8l4-4 4 4M5 13v6h14v-6',
   plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', target: 'M12 3v4M12 17v4M3 12h4M17 12h4M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8z',
-  heart: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z', out: 'M10 5H5v14h5M14 8l4 4-4 4M18 12H9',
+  heart: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z',
+  gear: 'M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8',
+  grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01', tidy: 'M4 7h11M4 12h7M4 17h4M17 5v14M14 16l3 3 3-3', out: 'M10 5H5v14h5M14 8l4 4-4 4M18 12H9',
 };
 export function Icon({ name, size = 22, color = 'currentColor', stroke = 1.9, fill = 'none' }) {
   return (
@@ -67,7 +69,7 @@ export function Mungi({ pose = 'front', size = 96, alt = '구름 캐릭터 뭉�
   return <img src={`/mungi/${pose}.png`} alt={alt} width={size} height={size} className={float ? 'float' : ''} style={{ width: size, height: size, objectFit: 'contain' }} />;
 }
 
-const TABS = [['home', '홈', 'home'], ['itinerary', '일정', 'cal'], ['explore', '탐색', 'search'], ['pack', '준비', 'check']];
+const TABS = [['home', '홈', 'home'], ['itinerary', '일정', 'cal'], ['explore', '탐색', 'search'], ['pack', '준비', 'check'], ['settings', '설정', 'gear']];
 export function TabBar() {
   const { ui } = useStore();
   return (

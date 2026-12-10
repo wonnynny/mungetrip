@@ -1,9 +1,9 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { AVOIDS, cityById, cityCenter, countryOf, LIKES, MOVES, PACE_NOTE, PACES, spotsOf } from '@/lib/data/catalog';
-import { orderRoute, schedule } from '@/lib/plan';
+import { dayRows, fmtTime, orderRoute, toMin } from '@/lib/plan';
 import { km } from '@/lib/data/catalog';
-import { back, closeSheet, currentTrip, dayDate, edit, go, md, openSheet, placeMap, regenerate, setTab, toast, tripDays, uid, useStore, WEEK } from '../store';
+import { back, closeSheet, currentTrip, dayDate, edit, go, md, moveStopToDay, openSheet, placeMap, regenerate, removeStop, reorderStop, setFixedTime, setMemo, setStay, setTab, toast, tripDays, uid, useStore, WEEK } from '../store';
 import TripMap, { DAY_COLORS } from '../TripMap';
 import { Avatar, fx, Header, Icon, PlacePhoto, Sheet, SheetHead, TabBar } from '../ui';
 
@@ -11,38 +11,39 @@ const MARK = { hotel: 'H', arrive: '✈', depart: '✈', custom: '★' };
 
 export function anchorsFor(trip, dayIdx, days) {
   const sp = trip.spots || {};
-  const hotel = sp.hotel ? { ...sp.hotel, mark: 'H' } : null;
-  const start = dayIdx === 0 && sp.arrive ? { ...sp.arrive, mark: '✈' } : hotel;
-  const end = dayIdx === days - 1 && sp.depart ? { ...sp.depart, mark: '✈' } : null;
+  const on = trip.anchorsOn !== false;
+  const hotel = on && sp.hotel ? { ...sp.hotel, mark: 'H' } : null;
+  const start = on && dayIdx === 0 && sp.arrive ? { ...sp.arrive, mark: '✈' } : hotel;
+  const end = on && dayIdx === days - 1 && sp.depart ? { ...sp.depart, mark: '✈' } : null;
   return { start, end, hotel };
 }
-
 
 export function useDayView(trip, day) {
   const days = tripDays(trip);
   const byId = useMemo(() => placeMap(trip), [trip]);
   const shown = day === 'all' ? Array.from({ length: days }, (_, i) => i) : [day];
   const groups = shown.map((d) => {
-    const { start, end } = anchorsFor(trip, d, days);
-    return { d, start, end, sch: schedule(trip.days[d] || [], trip, byId, { start, end }) };
+    const rows = dayRows(trip, d, byId);
+    const stopRows = rows.filter((r) => r.type === 'stop');
+    const first = rows[0]?.type !== 'stop' ? rows[0] : null;
+    const last = rows.length > 1 && rows[rows.length - 1].type !== 'stop' ? rows[rows.length - 1] : null;
+    const mk = (r) => (r?.at ? { ...r.at, id: r.at.id || `${r.type}-${r.at.lat}`, mark: r.type === 'air' ? '✈' : 'H' } : null);
+    return { d, rows, start: mk(first), end: mk(last), sch: { stops: stopRows.map((r) => ({ place: r.place, time: fmtTime(r.time), move: r.move })) } };
   });
-  const all = groups.flatMap((g) => g.sch.stops.map((s) => s.place)).filter((p) => p?.lat);
-  const c = all.length ? { lat: all.reduce((a, p) => a + p.lat, 0) / all.length, lng: all.reduce((a, p) => a + p.lng, 0) / all.length } : null;
-  const near = (a) => a && (!c || km(a, c) < 12);
   const layers = groups.map((g) => ({
     ...(day === 'all' ? DAY_COLORS[g.d % DAY_COLORS.length] : { color: '#43302E', fill: '#B5CFE4' }),
     stops: g.sch.stops.map((s) => s.place),
-    start: near(g.start) ? g.start : null,
+    start: g.start, end: g.end,
   }));
   const anchors = [];
-  groups.forEach((g) => [g.start, g.end].forEach((a) => { if (near(a) && !anchors.some((x) => x.id === a.id)) anchors.push(a); }));
+  groups.forEach((g) => [g.start, g.end].forEach((a) => { if (a && !anchors.some((x) => x.lat === a.lat && x.lng === a.lng)) anchors.push(a); }));
   return { days, byId, groups, layers, anchors };
 }
 
 export function DayTabs({ trip, day, setDay, compact }) {
   const days = tripDays(trip);
   return (
-    <div role="tablist" aria-label="날짜" className="hscroll" style={{ padding: compact ? 4 : '14px 20px 8px' }}>
+    <div role="tablist" aria-label="날짜" className="hscroll" style={{ padding: compact ? 4 : '12px 20px 6px' }}>
       {Array.from({ length: days }, (_, i) => {
         const d = dayDate(trip, i);
         return <button key={i} role="tab" className="chip" aria-selected={day === i} onClick={() => { fx('tap'); setDay(i); }}>{compact ? `Day ${i + 1}` : `Day ${i + 1} · ${WEEK[d.getDay()]}`}</button>;
@@ -52,101 +53,200 @@ export function DayTabs({ trip, day, setDay, compact }) {
   );
 }
 
+/** 시간 직접 입력: 숫자만 쳐도 돼요 (1900 → 19:00). 비우면 자동 시간으로 돌아가요. */
+export function TimeInput({ value, fixed, onCommit, label, className = 'time-in', style }) {
+  const [draft, setDraft] = useState(null);
+  const shown = draft ?? fmtTime(value);
+  const commit = () => {
+    if (draft == null) return;
+    const txt = draft.trim();
+    setDraft(null);
+    if (!txt) { onCommit(null); return; }
+    const v = toMin(txt);
+    if (v == null) { toast('시간은 19:00처럼 넣어 주세요'); return; }
+    if (v !== value || !fixed) onCommit(v);
+  };
+  return (
+    <input type="text" inputMode="numeric" maxLength={5} aria-label={label} className={className} style={style} data-fixed={fixed ? '' : undefined}
+      value={shown}
+      onFocus={(e) => { setDraft(fmtTime(value)); requestAnimationFrame(() => e.target.select()); }}
+      onChange={(e) => setDraft(e.target.value.replace(/[^0-9:]/g, '').slice(0, 5))}
+      onBlur={commit}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setDraft(null); e.currentTarget.blur(); } }} />
+  );
+}
+
+function DayList({ trip, g, all, color }) {
+  const box = useRef(null);
+  const [drag, setDrag] = useState(null); // { from, to, rects }
+  const stops = g.rows.filter((r) => r.type === 'stop');
+  const order = stops.map((_, i) => i);
+  if (drag) { const [x] = order.splice(drag.from, 1); order.splice(drag.to, 0, x); }
+  let si = 0;
+  const startDrag = (e, i) => {
+    e.preventDefault();
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* */ }
+    const rects = [...box.current.querySelectorAll('[data-stop]')].map((el) => el.getBoundingClientRect());
+    setDrag({ from: i, to: i, rects });
+  };
+  const moveDrag = (e) => {
+    if (!drag) return;
+    const y = e.clientY;
+    const to = drag.rects.filter((r, k) => k !== drag.from && r.top + r.height / 2 < y).length;
+    if (to !== drag.to) setDrag({ ...drag, to });
+  };
+  const endDrag = () => {
+    if (!drag) return;
+    const { from, to } = drag;
+    setDrag(null);
+    if (from !== to) { fx('add'); reorderStop(g.d, from, to); toast('순서를 바꿨어요'); }
+  };
+  const rowView = (r, label) => (
+    <div className="flex gap8" style={{ minHeight: 52 }}>
+      {r.type === 'stop'
+        ? <button className="grip" aria-label={`${r.name} 순서 옮기기 (끌어서 옮겨요)`} onPointerDown={(e) => startDrag(e, r.idx)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}><Icon name="grip" size={18} stroke={3.2} /></button>
+        : <span style={{ width: 22, flex: 'none' }} />}
+      {r.type === 'stop'
+        ? <span className="num" style={color ? { background: color.fill, border: `2px solid ${color.color}` } : null}>{label}</span>
+        : <span className="num anchor-num" style={color ? { borderColor: color.color } : null}>{r.type === 'air' ? <Icon name="plane" size={15} /> : 'H'}</span>}
+      <button className="grow row-btn stack" style={{ gap: 0, minWidth: 0, padding: '4px 0' }} onClick={() => { fx('tap'); if (r.type === 'stop') openSheet({ type: 'stop', id: r.key, d: g.d }); else go('tripsetup'); }}>
+        <span className="ellipsis" style={{ fontSize: 15, fontWeight: 600 }}>{r.name}</span>
+        <span className="tiny" style={{ color: r.late ? 'var(--danger)' : 'var(--sub)', fontWeight: r.late ? 600 : 400 }}>{r.meta}{trip.addedBy?.[r.key] ? ` · ${trip.addedBy[r.key]} 담음` : ''}</span>
+        {r.memo && <span className="tiny ellipsis" style={{ color: '#4F7A9E' }}>메모 · {r.memo}</span>}
+      </button>
+      <span className="stack" style={{ alignItems: 'flex-end', gap: 0, flex: 'none' }}>
+        <TimeInput value={r.time} fixed={r.fixed} label={`${r.name} 방문 시간`} onCommit={(v) => { fx('tap'); setFixedTime(r.key, v); if (v != null) toast(`${r.name} ${fmtTime(v)}로 정했어요`); }} />
+        <span style={{ fontSize: 10, fontWeight: 600, color: '#4F7A9E', height: 13 }}>{r.fixed ? '직접' : ''}</span>
+      </span>
+    </div>
+  );
+  return (
+    <li className="stack">
+      {all && <div className="flex gap8" style={{ padding: '14px 0 2px', fontSize: 14, fontWeight: 700 }}><span className="dot" style={{ background: color.color }} />Day {g.d + 1} {md(dayDate(trip, g.d))}<span className="tiny muted" style={{ fontWeight: 500 }}>{stops.length}곳</span></div>}
+      <div ref={box} className="stack">
+        {g.rows.map((r) => {
+          if (r.type !== 'stop') return (
+            <div key={r.key} className="stack">
+              {r.move && <span className="flex gap8 tiny muted" style={{ padding: '0 0 0 39px' }}><span style={{ width: 2, height: 16, background: 'var(--line2)' }} />{r.move}</span>}
+              {rowView(r)}
+            </div>
+          );
+          const pos = si++;
+          const sr = stops[order[pos]];
+          const isDragged = drag && order[pos] === drag.from;
+          return (
+            <div key={sr.key} data-stop="" className={`stack${isDragged ? ' dragging' : ''}`}>
+              {sr.move && <span className="flex gap8 tiny muted" style={{ padding: '0 0 0 39px' }}><span style={{ width: 2, height: 16, background: 'var(--line2)' }} />{drag ? '' : sr.move}</span>}
+              {rowView(sr, pos + 1)}
+            </div>
+          );
+        })}
+        {!stops.length && <span className="small muted" style={{ padding: '10px 0 4px 30px' }}>아직 담은 곳이 없어요. 탐색에서 담아 보세요.</span>}
+      </div>
+    </li>
+  );
+}
+
 export default function Itinerary() {
   const { state, ui } = useStore();
   const trip = currentTrip(state);
   const [day, setDay] = useState(0);
-  const [editing, setEditing] = useState(false);
   const view = useDayView(trip, day === 'all' ? 'all' : Math.min(day, tripDays(trip) - 1));
   const city = cityById(trip.cityId);
   const members = trip.shared ? ui.shareInfo?.members || [] : [];
   const d0 = dayDate(trip, 0), dl = dayDate(trip, view.days - 1);
   const cur = day === 'all' ? null : Math.min(day, view.days - 1);
-
-  const move = (d, i, dir) => edit(null, (t) => { const a = t.days[d]; const j = i + dir; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; });
-  const remove = (d, id) => { fx('tap'); edit(`Day ${d + 1}에서 ${view.byId[id]?.name}을(를) 뺐어요`, (t) => { t.days[d] = t.days[d].filter((x) => x !== id); }); };
-  const toDay = (d, id, to) => { fx('add'); edit(`${view.byId[id]?.name}을(를) Day ${to + 1}로 옮겼어요`, (t) => { t.days[d] = t.days[d].filter((x) => x !== id); t.days[to] = [...(t.days[to] || []), id]; }); };
+  const count = view.groups.reduce((n, g) => n + g.sch.stops.length, 0);
   const tidy = () => {
     fx('done');
-    const list = day === 'all' ? view.groups.map((g) => g.d) : [cur];
-    edit('동선을 다시 정리했어요', (t) => { const by = placeMap(t); list.forEach((d) => { const { start } = anchorsFor(t, d, tripDays(t)); t.days[d] = orderRoute(t.days[d] || [], by, start); }); });
-    toast('가까운 곳끼리 동선을 정리했어요');
+    const list = view.groups.map((g) => g.d);
+    edit('동선 순서를 정리했어요', (t) => { const by = placeMap(t); list.forEach((d) => { const { start } = anchorsFor(t, d, tripDays(t)); t.days[d] = orderRoute(t.days[d] || [], by, start); }); });
+    toast('가까운 곳끼리 순서를 정리했어요. 직접 정한 시간은 그대로예요');
   };
 
   return (
     <div className="screen">
-      <header className="flex gap12 pad" style={{ padding: 'calc(var(--safe-t) + 12px) 20px 12px' }}>
-        <div className="grow stack" style={{ gap: 2 }}>
+      <header className="flex gap10 pad" style={{ padding: 'calc(var(--safe-t) + 12px) 20px 10px', alignItems: 'center' }}>
+        <div className="grow stack" style={{ gap: 2, minWidth: 0 }}>
           <h1 className="title">{city.name} 일정</h1>
           <span className="small muted">{md(d0)} – {md(dl)} · {trip.who}랑</span>
         </div>
         {members.length > 0 && <div className="flex" aria-label={`함께 쓰는 사람 ${members.length}명`}>{members.slice(0, 3).map((m, i) => <span key={m.id} style={{ marginLeft: i ? -8 : 0 }}><Avatar name={m.name} color={m.color} /></span>)}</div>}
-        <button className="icon-btn line" aria-label="일행 초대" onClick={() => { fx('tap'); go('together'); }}><Icon name="invite" size={18} /></button>
+        <button className="btn xs btn-line" style={{ flex: 'none' }} onClick={() => { fx('tap'); go('tripsetup'); }}><Icon name="plane" size={16} />항공편 · 숙소</button>
       </header>
       <div className="scroll">
         <div style={{ padding: '0 16px' }}>
-          <TripMap layers={view.layers} anchors={view.anchors} mapsKey={ui.config?.mapsKey} label={day === 'all' ? '전체 일정 동선이 날짜별 색으로 표시된 지도' : `Day ${cur + 1} 동선 지도`}>
+          <TripMap layers={view.layers} anchors={view.anchors} mapsKey={ui.config?.mapsKey} height={210} label={day === 'all' ? '전체 일정 동선이 날짜별 색으로 표시된 지도 · 공항과 숙소 포함' : `Day ${cur + 1} 동선 지도 · 공항과 숙소 포함`}>
             {day === 'all' && <div className="map-legend" aria-label="날짜별 색">{view.groups.map((g) => <span key={g.d} className="flex" style={{ gap: 4 }}><span className="dot" style={{ background: DAY_COLORS[g.d % DAY_COLORS.length].color }} />Day {g.d + 1}</span>)}</div>}
             <button aria-label="지도 크게 보기" onClick={() => { fx('tap'); go('map', { day }); }} style={{ position: 'absolute', right: 10, top: 10, width: 40, height: 40, borderRadius: 12, border: 'none', background: '#FFFFFF', boxShadow: '0 2px 8px rgba(67,48,46,0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="expand" size={18} /></button>
           </TripMap>
         </div>
         <DayTabs trip={trip} day={day} setDay={setDay} />
-        <div className="hscroll" style={{ padding: '2px 20px 6px' }}>
-          <button className="btn xs btn-line" onClick={() => { fx('tap'); openSheet({ type: 'spot', target: 'hotel' }); }}><Icon name="hotel" size={16} />{trip.spots?.hotel ? trip.spots.hotel.name.slice(0, 10) : '숙소 · 공항'}</button>
-          <button className="btn xs btn-line" onClick={tidy}><Icon name="route" size={16} />동선 정리</button>
-          <button className="btn xs btn-line" onClick={() => { fx('tap'); go('personalize'); }}><Icon name="sliders" size={16} />취향</button>
-          <button className="btn xs btn-line" aria-pressed={editing} style={editing ? { background: 'var(--sky)', borderColor: 'var(--skyline)' } : null} onClick={() => { fx('tap'); setEditing(!editing); }}><Icon name="edit" size={16} />{editing ? '편집 끝' : '편집'}</button>
+        <div className="flex gap8" style={{ padding: '2px 20px 4px', alignItems: 'center' }}>
+          <span className="grow tiny muted">{day === 'all' ? `${view.days}일 동안 ` : ''}{count}곳 · 시간은 눌러서 고쳐요</span>
+          <button className="btn xs btn-line" onClick={() => { fx('tap'); go('personalize'); }}><Icon name="sliders" size={15} />취향</button>
+          <button className="btn xs btn-line" onClick={tidy}><Icon name="tidy" size={15} />동선 순서 정리</button>
         </div>
-        <ol className="pad stack" style={{ listStyle: 'none', margin: 0, padding: '4px 20px 20px' }}>
-          {view.groups.map((g) => (
-            <li key={g.d} className="stack">
-              {day === 'all' && <div className="flex gap8" style={{ padding: '14px 0 2px', fontSize: 14, fontWeight: 700 }}><span className="dot" style={{ background: DAY_COLORS[g.d % DAY_COLORS.length].color }} />Day {g.d + 1} {md(dayDate(trip, g.d))}<span className="tiny muted" style={{ fontWeight: 500 }}>{g.sch.stops.length}곳</span></div>}
-              <div className="flex gap12" style={{ padding: '8px 0' }}>
-                <span className="num" style={{ borderRadius: 9, background: '#FFFFFF', border: '2px solid #43302E', fontSize: 12 }}>{g.start ? g.start.mark : 'H'}</span>
-                {g.start ? <span className="grow small muted" style={{ fontSize: 14 }}>{g.start.name}에서 출발 · {g.sch.startTime}</span>
-                  : <button className="grow link" style={{ textAlign: 'left', fontSize: 14 }} onClick={() => openSheet({ type: 'spot', target: 'hotel' })}>숙소를 넣으면 이동 시간이 정확해져요</button>}
-              </div>
-              {g.sch.stops.map((s, i) => {
-                const col = day === 'all' ? DAY_COLORS[g.d % DAY_COLORS.length] : null;
-                return (
-                  <div key={s.place.id} className="stack">
-                    {s.move && <span className="flex gap8 tiny muted" style={{ padding: '2px 0 2px 13px' }}><span style={{ width: 2, height: 22, background: 'var(--line2)' }} />{s.move}</span>}
-                    <div className="flex gap12" style={{ padding: '6px 0' }}>
-                      <span className="num" style={col ? { background: col.fill, border: `2px solid ${col.color}` } : null}>{i + 1}</span>
-                      <button className="grow row-btn stack" style={{ gap: 0 }} onClick={() => { fx('tap'); openSheet({ type: 'place', id: s.place.id }); }}>
-                        <span className="ellipsis" style={{ fontSize: 15, fontWeight: 600 }}>{s.place.name}</span>
-                        <span className="tiny muted">{s.place.kind} · {Math.round(s.place.mins / 6) / 10}시간{trip.addedBy?.[s.place.id] ? ` · ${trip.addedBy[s.place.id]} 담음` : ''}</span>
-                      </button>
-                      {editing ? (
-                        <span className="flex" style={{ gap: 2 }}>
-                          <button className="icon-btn" style={{ width: 34, height: 34 }} aria-label="위로" onClick={() => move(g.d, i, -1)}><Icon name="up" size={16} /></button>
-                          <button className="icon-btn" style={{ width: 34, height: 34 }} aria-label="아래로" onClick={() => move(g.d, i, 1)}><Icon name="down" size={16} /></button>
-                          {view.days > 1 && (
-                            <select aria-label="다른 날로 옮기기" value="" onChange={(e) => toDay(g.d, s.place.id, Number(e.target.value))} style={{ height: 34, borderRadius: 10, border: '1.5px solid var(--line2)', background: '#FFFFFF', fontSize: 12 }}>
-                              <option value="" disabled>날</option>
-                              {Array.from({ length: view.days }, (_, k) => k).filter((k) => k !== g.d).map((k) => <option key={k} value={k}>Day {k + 1}</option>)}
-                            </select>
-                          )}
-                          <button className="icon-btn" style={{ width: 34, height: 34 }} aria-label="빼기" onClick={() => remove(g.d, s.place.id)}><Icon name="trash" size={16} color="var(--danger)" /></button>
-                        </span>
-                      ) : <span className="small muted" style={{ fontWeight: 600 }}>{s.time}</span>}
-                    </div>
-                  </div>
-                );
-              })}
-              {g.sch.tail && (
-                <div className="stack">
-                  <span className="flex gap8 tiny muted" style={{ padding: '2px 0 2px 13px' }}><span style={{ width: 2, height: 22, background: 'var(--line2)' }} />{g.sch.tail.move}</span>
-                  <div className="flex gap12" style={{ padding: '6px 0' }}><span className="num" style={{ borderRadius: 9, background: '#FFFFFF', border: '2px solid #43302E', fontSize: 12 }}>✈</span><span className="grow small" style={{ fontSize: 14 }}>{g.sch.tail.place.name} 도착 · {g.sch.tail.time}</span></div>
-                </div>
-              )}
-            </li>
-          ))}
+        <ol className="stack" style={{ listStyle: 'none', margin: 0, padding: '2px 20px 20px' }}>
+          {view.groups.map((g) => <DayList key={g.d} trip={trip} g={g} all={day === 'all'} color={day === 'all' ? DAY_COLORS[g.d % DAY_COLORS.length] : null} />)}
+          {!trip.spots?.hotel && (
+            <li style={{ paddingTop: 8 }}><button className="card-soft flex gap10" style={{ width: '100%', border: 'none', textAlign: 'left', color: 'var(--ink)' }} onClick={() => { fx('tap'); go('tripsetup'); }}><Icon name="hotel" size={20} /><span className="grow small">숙소와 항공편을 넣으면 공항·숙소까지 동선에 넣고 이동 시간을 계산해요</span><Icon name="next" size={16} /></button></li>
+          )}
           <li style={{ paddingTop: 12 }}><button className="btn sm block" style={{ background: '#FFFFFF', border: '1.5px dashed #C9B9B3', color: 'var(--ink)', fontWeight: 600 }} onClick={() => { fx('tap'); setTab('explore'); }}>+ 장소 추가</button></li>
         </ol>
       </div>
       <TabBar />
     </div>
+  );
+}
+
+/** 장소 하나 설정: 시간, 머무는 시간, 순서, 다른 날, 메모 */
+export function StopSheet() {
+  const { state, ui } = useStore();
+  const trip = currentTrip(state);
+  const id = ui.sheet?.id;
+  const byId = placeMap(trip);
+  const p = byId[id];
+  const d = (trip.days || []).findIndex((l) => (l || []).includes(id));
+  const [memo, setMemoText] = useState(trip.memo?.[id] || '');
+  if (!p || d < 0) return null;
+  const rows = dayRows(trip, d, byId);
+  const row = rows.find((r) => r.key === id);
+  const idx = trip.days[d].indexOf(id);
+  const days = tripDays(trip);
+  const stay = trip.stay?.[id] ?? p.mins;
+  const saveMemo = () => { if ((trip.memo?.[id] || '') !== memo.trim()) setMemo(id, memo.trim()); };
+  return (
+    <Sheet label={`${p.name} 설정`} onClose={() => { saveMemo(); closeSheet(); }}>
+      <SheetHead title={p.name} sub={`${p.kind} · Day ${d + 1}의 ${idx + 1}번째`} />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+        <label className="stack gap8"><span className="lab">방문 시간</span><TimeInput className="text-in" style={{ fontSize: 17, fontWeight: 700 }} value={row?.time} fixed={row?.fixed} label="방문 시간" onCommit={(v) => { setFixedTime(id, v); }} /></label>
+        <label className="stack gap8"><span className="lab">머무는 시간 (분)</span>
+          <input className="text-in" type="number" inputMode="numeric" min="10" step="10" defaultValue={stay} key={stay} style={{ fontSize: 17, fontWeight: 700 }}
+            onBlur={(e) => { const v = Math.max(10, Math.round(Number(e.target.value) || 0)); if (v !== stay) setStay(id, v); }} />
+        </label>
+      </div>
+      <div className="flex between" style={{ marginTop: -4 }}>
+        <span className="tiny muted">{row?.fixed ? '직접 정한 시간이에요' : '앞 장소와 이동 시간으로 자동 계산했어요'}</span>
+        {row?.fixed && <button className="link small" onClick={() => { fx('tap'); setFixedTime(id, null); }}>자동 시간으로</button>}
+      </div>
+      <div className="stack gap8">
+        <span className="lab">순서와 날짜</span>
+        <div className="chips">
+          <button className="chip" disabled={idx === 0} onClick={() => { fx('tap'); reorderStop(d, idx, idx - 1); }}><Icon name="up" size={15} />위로</button>
+          <button className="chip" disabled={idx === trip.days[d].length - 1} onClick={() => { fx('tap'); reorderStop(d, idx, idx + 1); }}><Icon name="down" size={15} />아래로</button>
+          {Array.from({ length: days }, (_, k) => k).filter((k) => k !== d).map((k) => (
+            <button key={k} className="chip" style={{ background: 'var(--softbg)' }} onClick={() => { fx('add'); moveStopToDay(id, k); closeSheet(); toast(`${p.name}을(를) Day ${k + 1}로 옮겼어요`); }}>Day {k + 1}로</button>
+          ))}
+        </div>
+      </div>
+      <label className="stack gap8"><span className="lab">메모</span><input className="text-in" value={memo} onChange={(e) => setMemoText(e.target.value)} onBlur={saveMemo} placeholder="예: 입장권 미리 사기" /></label>
+      <div className="flex gap8">
+        <button className="btn sm btn-line" style={{ color: 'var(--danger)' }} onClick={() => { fx('tap'); removeStop(id); closeSheet(); toast(`${p.name}을(를) 일정에서 뺐어요`); }}>빼기</button>
+        <button className="btn sm btn-line" onClick={() => { saveMemo(); fx('tap'); openSheet({ type: 'place', id }); }}><Icon name="photo" size={16} />사진·후기</button>
+        <button className="btn sm btn-point grow" onClick={() => { saveMemo(); fx('done'); closeSheet(); }}>완료</button>
+      </div>
+    </Sheet>
   );
 }
 

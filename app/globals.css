@@ -95,9 +95,9 @@ label.lab { display: block; font-size: 13px; font-weight: 600; color: var(--sub)
 .progress > span { display: block; height: 100%; background: var(--bar); border-radius: 4px; transition: width 0.3s; }
 
 /* 하단 탭 */
-.tabbar { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); background: #FFFFFF; padding: 8px 0 calc(10px + var(--safe-b)); }
+.tabbar { flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 1px solid var(--line); background: #FFFFFF; padding: 8px 0 calc(10px + var(--safe-b)); }
 .tabbar button { border: none; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; font-weight: 500; color: var(--sub); padding: 0; }
-.tabbar .ic { width: 52px; height: 30px; border-radius: 15px; display: flex; align-items: center; justify-content: center; }
+.tabbar .ic { width: 48px; height: 30px; border-radius: 15px; display: flex; align-items: center; justify-content: center; }
 .tabbar button[aria-current="page"] { color: var(--ink); font-weight: 700; }
 .tabbar button[aria-current="page"] .ic { background: var(--sky); }
 
@@ -137,3 +137,12 @@ label.lab { display: block; font-size: 13px; font-weight: 600; color: var(--sub)
 .float { animation: float 3.2s ease-in-out infinite; }
 @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
 @media (prefers-reduced-motion: reduce) { .float, .sheet, .full, .toast { animation: none; } }
+
+/* 일정: 시간 직접 입력 */
+.time-in { width: 52px; height: 30px; box-sizing: border-box; border: none; border-bottom: 1px dashed #CFC4C0; border-radius: 0; background: transparent; font: inherit; font-size: 14px; font-weight: 600; color: var(--sub2); text-align: right; padding: 0; font-variant-numeric: tabular-nums; outline: none; }
+.time-in[data-fixed] { border-bottom-color: #4F7A9E; color: var(--ink); font-weight: 700; }
+.time-in:focus { border-bottom: 2px solid #4F7A9E; color: var(--ink); }
+.grip { width: 28px; height: 40px; margin-left: -6px; display: flex; align-items: center; justify-content: center; touch-action: none; cursor: grab; color: #B3A6A3; flex: none; border: none; background: transparent; padding: 0; }
+.grip:active { cursor: grabbing; }
+.dragging { background: #FFFFFF; box-shadow: 0 8px 24px rgba(67, 48, 46, 0.18); border-radius: 14px; position: relative; z-index: 3; }
+.anchor-num { border-radius: 8px !important; background: #FFFFFF !important; border: 2px solid #43302E; font-size: 12px; }
