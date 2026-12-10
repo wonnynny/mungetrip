@@ -4,10 +4,10 @@ import { useSyncExternalStore } from 'react';
 import { DEFAULT_PREFS, placesOf, cityById } from '@/lib/data/catalog';
 import { buildItinerary } from '@/lib/plan';
 
-const KEY = 'mungetrip/v3';
+const KEY = 'mungetrip/v4';
 const SHARED_FIELDS = ['cityId', 'start', 'end', 'who', 'prefs', 'days', 'extra', 'spots', 'addedBy', 'expenses', 'people', 'activity'];
 
-const blank = () => ({ v: 2, trips: {}, currentId: null, settings: { sound: false, haptic: true, notify: true }, savedAt: 0 });
+const blank = () => ({ v: 4, trips: {}, currentId: null, settings: { sound: false, haptic: true, notify: true }, savedAt: 0 });
 
 let state = blank();
 let ui = { route: null, stack: [], tab: 'home', sheet: null, toast: null, config: null, loaded: false, shareInfo: null };
@@ -48,7 +48,7 @@ export function setUi(patch) { ui = { ...ui, ...patch }; refresh(); }
 export async function boot() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) state = { ...blank(), ...JSON.parse(raw) };
+    if (raw) state = { ...blank(), ...JSON.parse(raw), v: 4 };
   } catch { /* 처음 */ }
   let config = { auth: false, user: null, db: false, places: false, mapsKey: null };
   try { const r = await fetch('/api/config', { cache: 'no-store' }); if (r.ok) config = await r.json(); } catch { /* 오프라인 */ }
