@@ -167,7 +167,8 @@ export function PlaceSheet() {
     return () => { dead = true; };
   }, [id, placesOn]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!place) return null;
-  const d = whereIs(trip, place.id);
+  const d0 = whereIs(trip, place.id);
+  const d = d0 >= 0 ? d0 : place.localId ? whereIs(trip, place.localId) : -1;
   const days = tripDays(trip);
   const photos = info?.photos?.length ? info.photos : null;
   const today = info?.hours?.length ? info.hours[(new Date().getDay() + 6) % 7] : null;
