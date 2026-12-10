@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import { AVOIDS, cityById, cityCenter, countryOf, LIKES, MOVES, PACE_NOTE, PACES, spotsOf } from '@/lib/data/catalog';
 import { dayRows, fmtTime, LEG_MODES, orderRoute, toMin } from '@/lib/plan';
 import { km } from '@/lib/data/catalog';
-import { back, closeSheet, currentTrip, dayDate, edit, go, md, moveStopToDay, openSheet, placeMap, regenerate, removeStop, reorderStop, setFixedTime, setLeg, setMemo, setStay, setTab, toast, tripDays, uid, useStore, WEEK } from '../store';
+import { addHotelStop, back, closeSheet, currentTrip, dayDate, edit, go, md, moveStopToDay, openSheet, placeMap, regenerate, removeStop, reorderStop, setFixedTime, setLeg, setMemo, setStay, setTab, toast, tripDays, uid, useStore, WEEK } from '../store';
 import TripMap, { DAY_COLORS } from '../TripMap';
 import { Avatar, fx, Header, Icon, PlacePhoto, Sheet, SheetHead, TabBar } from '../ui';
 
@@ -152,7 +152,9 @@ function DayList({ trip, g, all, color }) {
         ? <button className="grip" aria-label={`${r.name} 순서 옮기기 (끌어서 옮겨요)`} onPointerDown={(e) => startDrag(e, r.idx)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}><Icon name="grip" size={18} stroke={3.2} /></button>
         : <span style={{ width: 22, flex: 'none' }} />}
       {r.type === 'stop'
-        ? <span className="num" style={color ? { background: color.fill, border: `2px solid ${color.color}` } : null}>{label}</span>
+        ? (r.place?.source === 'hotel'
+          ? <span className="num anchor-num" style={color ? { borderColor: color.color } : null}>H</span>
+          : <span className="num" style={color ? { background: color.fill, border: `2px solid ${color.color}` } : null}>{label}</span>)
         : <span className="num anchor-num" style={color ? { borderColor: color.color } : null}>{r.type === 'air' ? <Icon name="plane" size={15} /> : 'H'}</span>}
       <button className="grow row-btn stack" style={{ gap: 0, minWidth: 0, padding: '4px 0' }} onClick={() => { fx('tap'); if (r.type === 'stop') openSheet({ type: 'stop', id: r.key, d: g.d }); else go('tripsetup'); }}>
         <span className="ellipsis" style={{ fontSize: 15, fontWeight: 600 }}>{r.name}</span>
@@ -177,16 +179,21 @@ function DayList({ trip, g, all, color }) {
           );
           const pos = si++;
           const sr = stops[order[pos]];
+          const num = order.slice(0, pos + 1).filter((k) => stops[k].place?.source !== 'hotel').length;
           const isDragged = drag && order[pos] === drag.from;
           return (
             <div key={sr.key} data-stop="" className={`stack${isDragged ? ' dragging' : ''}`}>
               {sr.move && (drag ? <span style={{ height: 26 }} /> : <MoveLine r={sr} d={g.d} />)}
-              {rowView(sr, pos + 1)}
+              {rowView(sr, num)}
             </div>
           );
         })}
         {!stops.length && <span className="small muted" style={{ padding: '10px 0 4px 30px' }}>아직 담은 곳이 없어요. 탐색에서 담아 보세요.</span>}
       </div>
+      <button className="link small" style={{ alignSelf: 'flex-start', margin: '6px 0 0 30px', minHeight: 32, display: 'flex', alignItems: 'center', gap: 6 }}
+        onClick={() => { fx('add'); if (!trip.spots?.hotel) { toast('먼저 숙소를 정해 주세요'); go('tripsetup'); return; } addHotelStop(g.d); toast(`Day ${g.d + 1} 중간에 숙소 들르기를 넣었어요. 끌어서 옮길 수 있어요`); }}>
+        <Icon name="hotel" size={15} />{all ? `Day ${g.d + 1}에 ` : ''}중간에 숙소 들르기
+      </button>
     </li>
   );
 }

@@ -6,13 +6,13 @@ import { Login, NewTrip, CalendarSheet, TripEdit } from './screens/Start';
 import Home from './screens/Home';
 import Itinerary, { LegSheet, MapFull, Personalize, SpotSheet, StopSheet } from './screens/Itinerary';
 import { HotelSearch, TripSetup } from './screens/TripSetup';
-import Explore, { PlaceSheet } from './screens/Explore';
+import Explore, { MyPlaceSheet, PlaceSheet } from './screens/Explore';
 import Pack, { Address, Esim, Guide, Phrases, RateSheet, SosSheet } from './screens/Pack';
 import { ExpenseSheet, Ledger, Memory, Settings, Together } from './screens/People';
 
 const TABS = { home: Home, itinerary: Itinerary, explore: Explore, pack: Pack, settings: Settings };
 const ROUTES = { map: MapFull, personalize: Personalize, together: Together, ledger: Ledger, memory: Memory, address: Address, phrases: Phrases, guide: Guide, esim: Esim, settings: Settings, tripedit: TripEdit, tripsetup: TripSetup, hotelsearch: HotelSearch };
-const SHEETS = { calendar: CalendarSheet, spot: SpotSheet, stop: StopSheet, leg: LegSheet, place: PlaceSheet, rate: RateSheet, sos: SosSheet, expense: ExpenseSheet };
+const SHEETS = { calendar: CalendarSheet, spot: SpotSheet, stop: StopSheet, leg: LegSheet, myplace: MyPlaceSheet, place: PlaceSheet, rate: RateSheet, sos: SosSheet, expense: ExpenseSheet };
 
 export default function App() {
   const { state, ui } = useStore();

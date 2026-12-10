@@ -121,7 +121,25 @@ export function placeMap(trip) {
   const m = {};
   placesOf(trip.cityId).forEach((p) => { m[p.id] = p; });
   Object.values(trip.extra || {}).forEach((p) => { m[p.id] = p; });
+  const h = trip.spots?.hotel;
+  (trip.days || []).flat().forEach((id) => {
+    if (typeof id === 'string' && id.startsWith('hotel@')) {
+      m[id] = { id, cityId: trip.cityId, name: h ? `${h.name} 들르기` : '숙소 들르기', en: h?.name || 'Hotel', kind: '숙소', area: '', desc: '숙소에 들러 쉬거나 짐 정리', tags: [], famous: false, romantic: false, easy: true, vibe: 'quiet', mins: 60, slot: 'any', lat: h?.lat, lng: h?.lng, source: 'hotel' };
+    }
+  });
   return m;
+}
+export function addHotelStop(d) {
+  edit('숙소 들르기를 넣었어요', (t) => {
+    const by = placeMap(t);
+    const list = [...(t.days[d] || [])];
+    const id = `hotel@${uid()}`;
+    // 저녁 장소 앞, 없으면 가운데쯤에 넣어요. 끌어서 옮길 수 있어요.
+    const eve = list.findIndex((x) => by[x]?.slot === 'evening');
+    const at = eve >= 0 ? eve : Math.ceil(list.length / 2);
+    list.splice(at, 0, id);
+    t.days[d] = list;
+  });
 }
 
 export function createTrip({ cityId, start, end, who, prefs = DEFAULT_PREFS, recommend = true }) {

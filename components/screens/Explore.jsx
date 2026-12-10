@@ -3,8 +3,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { cityById, cityCenter, countryOf, directionsUrl, KINDS, km, placesOf } from '@/lib/data/catalog';
 import TripMap from '../TripMap';
 import { rankPlaces } from '@/lib/plan';
-import { closeSheet, currentTrip, edit, getUi, openSheet, placeMap, toast, tripDays, useStore } from '../store';
-import { fx, Icon, PlacePhoto, Stars, TabBar } from '../ui';
+import { closeSheet, currentTrip, edit, getUi, openSheet, placeMap, toast, tripDays, uid, useStore } from '../store';
+import { fx, Icon, PlacePhoto, Sheet, SheetHead, Stars, TabBar } from '../ui';
 
 const QUERY = {
   추천: (c) => `top things to see in ${c}`, 맛집: (c) => `best local food restaurants in ${c}`, 카페: (c) => `cafes in ${c}`,
@@ -117,6 +117,11 @@ export default function Explore() {
         {placesOn && !g.busy && !g.list.length && <span className="small muted">{china ? '중국 도시는 구글 지도 정보가 적어요. 뭉이 추천 장소를 함께 보여 드릴게요.' : '구글 지도에서 찾은 곳이 없어요.'}</span>}
         {localShown.length > 0 && (placesOn ? <h2 className="sec-title" style={{ margin: '4px 0 -8px' }}>뭉이 추천 장소</h2> : null)}
         {localShown.map((p) => <Card key={p.id} p={p} trip={trip} dist={asked ? distOf(p) : ''} />)}
+        <button className="card-soft flex gap12" style={{ border: '1.5px dashed #C9B9B3', background: '#FFFFFF', textAlign: 'left', color: 'var(--ink)', minHeight: 64 }} onClick={() => { fx('tap'); openSheet({ type: 'myplace', name: asked }); }}>
+          <span className="tile" style={{ background: 'var(--sky)' }}><Icon name="pin" size={20} /></span>
+          <span className="grow stack" style={{ gap: 0 }}><b style={{ fontSize: 15 }}>찾는 곳이 없나요?</b><span className="tiny muted">지도에서 위치를 찍어 내 장소로 담아요</span></span>
+          <Icon name="plus" size={18} />
+        </button>
         {!placesOn && <p className="tiny muted" style={{ margin: 0, lineHeight: 1.6 }}>구글 장소 키를 넣으면 실제 사진, 평점, 방문자 후기가 함께 나오고 장소가 자동으로 새로 고쳐져요.</p>}
       </div>
       <TabBar />
@@ -195,7 +200,7 @@ export function PlaceSheet() {
   const placesOn = !!ui.config?.places;
   useEffect(() => {
     setInfo(undefined); setIdx(0);
-    if (!place || !placesOn || place.source === 'my') { setInfo(null); return; }
+    if (!place || !placesOn || place.source === 'my' || place.source === 'hotel') { setInfo(null); return; }
     let dead = false;
     loadDetails(place, city).then((j) => { if (!dead) setInfo(j); });
     return () => { dead = true; };
@@ -282,5 +287,52 @@ export function PlaceSheet() {
         )}
       </div>
     </div>
+  );
+}
+
+const MY_KINDS = ['맛집', '카페', '관광', '쇼핑', '야경', '체험', '숙소', '그 밖에'];
+
+/** 탐색에 없는 곳: 지도에서 위치를 찍고 이름을 붙여 담아요 */
+export function MyPlaceSheet() {
+  const { state, ui } = useStore();
+  const trip = currentTrip(state);
+  const days = tripDays(trip);
+  const [name, setName] = useState(ui.sheet?.name || '');
+  const [kind, setKind] = useState('맛집');
+  const [pin, setPin] = useState(null);
+  const [day, setDay] = useState('auto');
+  const [memo, setMemo] = useState('');
+  const hotel = trip.spots?.hotel?.lat ? trip.spots.hotel : null;
+  const center = hotel || cityCenter(trip.cityId);
+  const layers = useMemo(() => [{ color: '#43302E', fill: '#B5CFE4', stops: pin ? [{ id: 'pin', name: name || '여기', lat: pin.lat, lng: pin.lng }] : [] }], [pin, name]);
+  const anchors = useMemo(() => (pin ? (hotel ? [{ ...hotel, mark: 'H' }] : []) : [{ ...center, name: hotel ? hotel.name : '도시 중심', mark: hotel ? 'H' : '·' }]), [pin, hotel, center]);
+  const ok = pin && name.trim();
+  const save = () => {
+    if (!ok) return;
+    const p = { id: `my:${uid()}`, cityId: trip.cityId, name: name.trim(), en: name.trim(), kind: kind === '그 밖에' ? '내 장소' : kind, area: '내가 지도에 추가', desc: memo.trim() || '내가 지도에서 추가한 장소', tags: [], famous: false, romantic: false, easy: true, vibe: 'quiet', mins: kind === '카페' ? 50 : kind === '숙소' ? 60 : 70, slot: kind === '야경' ? 'evening' : 'any', lat: pin.lat, lng: pin.lng, source: 'my' };
+    seen.set(p.id, p);
+    addPlace(p, day === 'auto' ? undefined : Number(day));
+    closeSheet();
+  };
+  return (
+    <Sheet label="지도에서 내 장소 추가" tall>
+      <SheetHead title="내 장소 추가" sub="지도를 눌러 위치를 찍고 이름을 붙여요" />
+      <div className="scroll stack gap12">
+        <div style={{ flex: 'none' }}>
+          <TripMap layers={layers} anchors={anchors} height={240} mapsKey={ui.config?.mapsKey} onPick={(lat, lng) => { fx('tap'); setPin({ lat, lng }); }} label="위치를 찍는 지도" />
+        </div>
+        <span className="tiny" style={{ color: pin ? '#4F7A9E' : 'var(--sub)', fontWeight: pin ? 600 : 400 }}>{pin ? '위치를 찍었어요. 다시 누르면 옮겨져요' : '지도를 확대해서 정확한 곳을 눌러 주세요'}</span>
+        <label className="stack gap8"><span className="lab">이름</span><input className="text-in" value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 명가 딤섬" /></label>
+        <div className="stack gap8"><span className="lab">종류</span><div className="chips">{MY_KINDS.map((k) => <button key={k} className="chip" aria-pressed={kind === k} onClick={() => { fx('tap'); setKind(k); }}>{k}</button>)}</div></div>
+        <label className="stack gap8"><span className="lab">메모 (선택)</span><input className="text-in" value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="예: 블로그에서 본 딤섬집, 2층" /></label>
+        <label className="stack gap8"><span className="lab">담을 날</span>
+          <select value={day} onChange={(e) => setDay(e.target.value)} style={{ height: 48, borderRadius: 14, border: '1.5px solid var(--line2)', background: '#FFFFFF', padding: '0 12px', fontSize: 15 }}>
+            <option value="auto">비어 있는 날</option>
+            {Array.from({ length: days }, (_, i) => <option key={i} value={i}>Day {i + 1}</option>)}
+          </select>
+        </label>
+      </div>
+      <button className="btn btn-point block" disabled={!ok} onClick={save}>{!pin ? '지도에서 위치를 찍어 주세요' : !name.trim() ? '이름을 넣어 주세요' : '일정에 담기'}</button>
+    </Sheet>
   );
 }
