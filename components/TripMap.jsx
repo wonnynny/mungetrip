@@ -69,14 +69,24 @@ export default function TripMap({ layers, anchors = [], height = 272, radius = 2
     return () => { dead = true; window.removeEventListener('mt-maps-failed', fail); };
   }, [mapsKey]);
 
-  // 구글 지도에 표시
+  // 화면이 다시 그려져도(4초마다 공동 편집 확인 등) 지도는 그대로 두고,
+  // 장소가 실제로 바뀔 때만 다시 그리고, 보이는 범위는 장소 묶음이 바뀔 때만 맞춰요.
+  const latest = useRef({});
+  latest.current = { layers, anchors, onSelect, onPick };
+  const drawSig = useMemo(() => JSON.stringify({
+    l: layers.map((l) => [l.color, l.fill, !!l.noLine, l.start ? [l.start.lat, l.start.lng] : null, l.end ? [l.end.lat, l.end.lng] : null, l.stops.map((p) => [p?.id, p?.lat, p?.lng])]),
+    a: anchors.map((x) => [x?.lat, x?.lng, x?.mark]),
+  }), [layers, anchors]);
+  const fitSig = useMemo(() => JSON.stringify(points.map((p) => [Math.round(p.lat * 1e4), Math.round(p.lng * 1e4)])), [points]);
+
   useEffect(() => {
     if (mode !== 'google') return;
     const gm = window.google.maps, map = gref.current.map;
+    const { layers: L, anchors: A } = latest.current;
     gref.current.objs.forEach((o) => o.setMap(null));
     gref.current.objs = [];
     const bounds = new gm.LatLngBounds();
-    layers.forEach((l) => {
+    L.forEach((l) => {
       const path = [...(l.start ? [l.start] : []), ...l.stops, ...(l.end ? [l.end] : [])].filter((p) => p?.lat).map((p) => ({ lat: p.lat, lng: p.lng }));
       if (path.length > 1 && !l.noLine) {
         gref.current.objs.push(new gm.Polyline({ map, path, strokeOpacity: 0, icons: [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 1, strokeColor: l.color, strokeWeight: 4, scale: 2 }, offset: '0', repeat: '12px' }] }));
@@ -86,24 +96,38 @@ export default function TripMap({ layers, anchors = [], height = 272, radius = 2
         const big = selectedId === p.id;
         const ic = pinSvg(i + 1, l.fill, l.color, big);
         const m = new gm.Marker({ map, position: { lat: p.lat, lng: p.lng }, title: p.name, zIndex: big ? 99 : 10, icon: { url: ic.url, scaledSize: new gm.Size(ic.size, ic.size), anchor: new gm.Point(ic.size / 2, ic.size / 2) } });
-        if (onSelect) m.addListener('click', () => onSelect(p.id));
+        m.addListener('click', () => latest.current.onSelect?.(p.id));
         gref.current.objs.push(m);
         bounds.extend({ lat: p.lat, lng: p.lng });
       });
+      [l.start, l.end].forEach((x) => { if (x?.lat) bounds.extend({ lat: x.lat, lng: x.lng }); });
     });
-    anchors.forEach((a) => {
+    A.forEach((a) => {
       if (!a?.lat) return;
       gref.current.objs.push(new gm.Marker({ map, position: { lat: a.lat, lng: a.lng }, title: a.name, zIndex: 5, icon: { url: anchorSvg(a.mark || 'H'), scaledSize: new gm.Size(30, 30), anchor: new gm.Point(15, 15) } }));
       bounds.extend({ lat: a.lat, lng: a.lng });
     });
-    if (!bounds.isEmpty()) {
+    if (!bounds.isEmpty() && gref.current.fitSig !== fitSig) {
+      gref.current.fitSig = fitSig;
       map.fitBounds(bounds, 48);
       gm.event.addListenerOnce(map, 'idle', () => { if (map.getZoom() > 16) map.setZoom(16); });
     }
-    let clickL = null;
-    if (onPick) clickL = map.addListener('click', (e) => onPick(e.latLng.lat(), e.latLng.lng()));
-    return () => { if (clickL) clickL.remove(); };
-  }, [mode, layers, anchors, selectedId, onSelect, onPick]);
+  }, [mode, drawSig, fitSig, selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 고른 장소가 화면 밖이면 그쪽으로만 옮겨요 (확대 정도는 그대로)
+  useEffect(() => {
+    if (mode !== 'google' || !selectedId) return;
+    const map = gref.current.map;
+    const p = latest.current.layers.flatMap((l) => l.stops).find((x) => x?.id === selectedId);
+    if (p?.lat && map.getBounds() && !map.getBounds().contains({ lat: p.lat, lng: p.lng })) map.panTo({ lat: p.lat, lng: p.lng });
+  }, [mode, selectedId]);
+
+  // 지도 눌러 위치 찍기
+  useEffect(() => {
+    if (mode !== 'google' || !onPick) return;
+    const l = gref.current.map.addListener('click', (e) => latest.current.onPick?.(e.latLng.lat(), e.latLng.lng()));
+    return () => l.remove();
+  }, [mode, !!onPick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 그림 지도 좌표 계산
   const proj = useMemo(() => {
