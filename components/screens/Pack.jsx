@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { CONSULAR_CALL, countryOf, guideFor, localKit, LOCAL_LINE, packFor, phrasesOf, SECTIONS, storeUrl, directionsUrl, VERIFIED_AT } from '@/lib/data/catalog';
+import { checklistOf, CONSULAR_CALL, countryOf, guideFor, localKit, LOCAL_LINE, MY_SECTIONS, phrasesOf, recAppsFor, storeUrl, directionsUrl, VERIFIED_AT } from '@/lib/data/catalog';
 import { back, currentTrip, dayDate, dday, edit, go, md, openSheet, placeMap, setState, toast, tripDays, uid, useStore } from '../store';
 import { Avatar, fx, Header, Icon, Sheet, SheetHead, TabBar } from '../ui';
 
@@ -14,7 +14,24 @@ export default function Pack() {
   const trip = currentTrip(state);
   const country = countryOf(trip.cityId);
   const [seg, setSeg] = useState('준비');
-  const items = packFor(trip);
+  const items = checklistOf(trip);
+  const recs = recAppsFor(trip);
+  const [adding, setAdding] = useState(null); // 항목을 추가하고 있는 구역
+  const [text, setText] = useState('');
+  const addMine = (sec) => {
+    const t = text.trim();
+    if (!t) return;
+    fx('add');
+    setState((s) => { const tr = s.trips[trip.id]; tr.myChecks = [...(tr.myChecks || []), { id: uid(), sec, title: t.slice(0, 60) }]; });
+    setText('');
+    toast(`‘${t}’을(를) 넣었어요`);
+  };
+  const removeMine = (i) => {
+    fx('tap');
+    setState((s) => { const tr = s.trips[trip.id]; tr.myChecks = (tr.myChecks || []).filter((c) => c.id !== i.myId); const ck = { ...(tr.checks || {}) }; delete ck[i.id]; tr.checks = ck; });
+    toast(`‘${i.title}’을(를) 지웠어요`);
+  };
+  const HINT = { 입국: '예: 여권 사본 출력하기', 통신: '예: 보조배터리 완충', '필수 앱': '예: 항공사 앱 체크인', 짐: '예: 우산, 상비약, 멀티탭', 기타: '예: 환전, 반려동물 맡기기' };
   const done = items.filter((i) => trip.checks?.[i.id]).length;
   const n = dday(trip);
   const toggle = (id) => {
@@ -55,25 +72,35 @@ export default function Pack() {
               <span className="small">전압 {country.voltage} · {country.plug}{country.koreanPlugOk ? ' (한국 플러그 대부분 OK)' : ' (어댑터 필요)'}</span>
               <span className="small">{country.tip} · {country.note}</span>
             </div>
-            {SECTIONS.map((sec) => {
+            {MY_SECTIONS.map((sec) => {
               const list = items.filter((i) => i.section === sec);
-              if (!list.length) return null;
+              if (!list.length && sec !== '기타' && adding !== sec) return null;
               return (
                 <section key={sec} className="stack">
-                  <h2 className="sec-title" style={{ marginBottom: 2 }}>{sec}</h2>
-                  {list.map((i) => {
-                    const a = action(i), on = !!trip.checks?.[i.id];
-                    return (
-                      <div key={i.id} className="row" style={{ minHeight: 56 }}>
-                        <input type="checkbox" checked={on} onChange={() => toggle(i.id)} id={`ck-${i.id}`} style={{ width: 22, height: 22, margin: 0, accentColor: '#43302E', flex: 'none' }} />
-                        <label htmlFor={`ck-${i.id}`} className="grow stack" style={{ gap: 0, cursor: 'pointer', padding: '8px 0' }}>
-                          <span style={{ fontSize: 15, fontWeight: 500, color: on ? '#9A8C89' : 'var(--ink)', textDecoration: on ? 'line-through' : 'none' }}>{i.title}</span>
-                          <span className="tiny muted">{i.sub}{i.due && !on ? ` · 출발 ${i.due}일 전까지` : ''}</span>
-                        </label>
-                        {a && <button className="pill" style={{ border: 'none', height: 30, padding: '0 12px', background: 'var(--sky)' }} onClick={() => { fx('tap'); a[1](); }}>{a[0]}</button>}
+                  <h2 className="sec-title" style={{ marginBottom: 2 }}>{sec === '기타' ? '내가 더 챙길 것' : sec}</h2>
+                  {list.map((i) => <CheckRow key={i.id} i={i} trip={trip} action={action(i)} onToggle={() => toggle(i.id)} onRemove={i.mine ? () => removeMine(i) : null} />)}
+                  {adding === sec ? (
+                    <form className="flex gap8" style={{ padding: '8px 0' }} onSubmit={(e) => { e.preventDefault(); addMine(sec); }}>
+                      <input className="text-in grow" style={{ minWidth: 0, height: 46 }} autoFocus value={text} maxLength={60} onChange={(e) => setText(e.target.value)} placeholder={HINT[sec]} aria-label={`${sec}에 넣을 항목`}
+                        onKeyDown={(e) => { if (e.key === 'Escape') { setAdding(null); setText(''); } }} />
+                      <button className="btn sm btn-point" style={{ flex: 'none' }} disabled={!text.trim()}>넣기</button>
+                      <button type="button" className="btn sm btn-line" style={{ flex: 'none' }} onClick={() => { setAdding(null); setText(''); }}>닫기</button>
+                    </form>
+                  ) : (
+                    <button className="flex gap8" onClick={() => { fx('tap'); setAdding(sec); setText(''); }}
+                      style={{ alignSelf: 'flex-start', minHeight: 40, padding: '0 2px', border: 'none', background: 'transparent', color: '#4F7A9E', fontSize: 14, fontWeight: 600, cursor: 'pointer', alignItems: 'center' }}>
+                      <Icon name="plus" size={16} />{sec === '기타' ? '챙길 것 추가' : `${sec}에 추가`}
+                    </button>
+                  )}
+                  {sec === '필수 앱' && recs.length > 0 && (
+                    <div className="stack" style={{ marginTop: 14 }}>
+                      <div className="flex between" style={{ alignItems: 'baseline' }}>
+                        <h2 className="sec-title" style={{ margin: 0 }}>추천 앱</h2>
+                        <span className="tiny muted">있으면 편해요 · 준비 개수엔 안 들어가요</span>
                       </div>
-                    );
-                  })}
+                      {recs.map((i) => <CheckRow key={i.id} i={i} trip={trip} action={['설치', () => window.open(storeUrl(i.app), '_blank', 'noopener')]} onToggle={() => { const on = !trip.checks?.[i.id]; fx(on ? 'add' : 'tap'); setState((st) => { const t = st.trips[trip.id]; t.checks = { ...(t.checks || {}), [i.id]: on }; }); }} soft />)}
+                    </div>
+                  )}
                 </section>
               );
             })}
@@ -95,6 +122,21 @@ export default function Pack() {
         )}
       </div>
       <TabBar />
+    </div>
+  );
+}
+
+function CheckRow({ i, trip, action: a, onToggle, onRemove, soft }) {
+  const on = !!trip.checks?.[i.id];
+  return (
+    <div className="row" style={{ minHeight: 56 }}>
+      <input type="checkbox" checked={on} onChange={onToggle} id={`ck-${i.id}`} style={{ width: 22, height: 22, margin: 0, accentColor: '#43302E', flex: 'none' }} />
+      <label htmlFor={`ck-${i.id}`} className="grow stack" style={{ gap: 0, cursor: 'pointer', padding: '8px 0', minWidth: 0 }}>
+        <span style={{ fontSize: 15, fontWeight: soft ? 500 : 500, color: on ? '#9A8C89' : 'var(--ink)', textDecoration: on ? 'line-through' : 'none' }}>{i.title}</span>
+        {(i.sub || i.due) && <span className="tiny muted">{i.sub}{i.due && !on ? ` · 출발 ${i.due}일 전까지` : ''}</span>}
+      </label>
+      {a && <button className="pill" style={{ border: 'none', height: 30, padding: '0 12px', background: soft ? '#F1EDEA' : 'var(--sky)', flex: 'none' }} onClick={() => { fx('tap'); a[1](); }}>{a[0]}</button>}
+      {onRemove && <button className="icon-btn" style={{ width: 36, height: 36, flex: 'none' }} aria-label={`${i.title} 지우기`} onClick={onRemove}><Icon name="close" size={16} color="#9A8C89" /></button>}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 'use client';
-import { cityById, packFor } from '@/lib/data/catalog';
+import { checklistOf, cityById } from '@/lib/data/catalog';
 import { dayRows, fmtTime } from '@/lib/plan';
 import { currentTrip, dayDate, dday, go, md, placeMap, setTab, tripDays, useStore, WEEK } from '../store';
 import { Avatar, fx, Icon, Mungi, TabBar } from '../ui';
@@ -13,7 +13,7 @@ export default function Home() {
   const todayIdx = n <= 0 && -n < days ? -n : 0;
   const byId = placeMap(trip);
   const sch = { stops: dayRows(trip, todayIdx, byId).filter((r) => r.type === 'stop').map((r) => ({ place: r.place, time: fmtTime(r.time) })) };
-  const pack = packFor(trip);
+  const pack = checklistOf(trip);
   const done = pack.filter((p) => trip.checks?.[p.id]).length;
   const nextTodo = pack.filter((p) => !trip.checks?.[p.id]).sort((a, b) => (b.due || 0) - (a.due || 0))[0];
   const d0 = dayDate(trip, 0), dl = dayDate(trip, days - 1);
